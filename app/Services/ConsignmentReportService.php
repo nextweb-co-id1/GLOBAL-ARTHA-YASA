@@ -9,6 +9,7 @@ use App\Models\ConsignmentDocument;
 use App\Models\ConsignmentDocumentItem;
 use App\Models\ConsignmentPayment;
 use App\Models\Outlet;
+use App\Support\ReportScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -23,6 +24,8 @@ use Illuminate\Support\Facades\DB;
  *   yang belum tertutup pembayaran (FIFO: pembayaran menutup lapor terlama dulu).
  * - Piutang "detail": lapor terjual & pembayaran di periode (document_date / paid_at).
  * - Konsinyasi: item dokumen titip/lapor/retur di periode (document_date).
+ *
+ * Dipakai juga Export Laporan Area (ASM) dengan $scope = area ASM (lihat App\Support\ReportScope).
  */
 class ConsignmentReportService
 {
@@ -38,12 +41,14 @@ class ConsignmentReportService
 
     /**
      * @param  array<string, mixed>  $query
-     * @return array{period: string, from: \Carbon\Carbon, to: \Carbon\Carbon, dari: string, sampai: string, label: string, area: ?int, area_name: ?string, kind: string, all: bool, outlet: ?int, type: string}
+     * @param  list<int>|null  $scope  area yang boleh dilihat (null = semua)
+     * @return array{period: string, from: \Carbon\Carbon, to: \Carbon\Carbon, dari: string, sampai: string, label: string, area: ?int, area_name: ?string, kind: string, all: bool, outlet: ?int, type: string, scope: ?list<int>, scope_label: ?string}
      */
-    public function filters(array $query): array
+    public function filters(array $query, ?array $scope = null): array
     {
         $get = fn (string $key) => is_string($query[$key] ?? null) ? trim($query[$key]) : '';
-        $period = $this->dashboard->filters($query, $this->areas());
+        $areas = $this->areas($scope);
+        $period = $this->dashboard->filters($query, $areas) + ReportScope::keys($scope, $areas);
 
         return $period + [
             'kind' => array_key_exists($get('jenis'), self::RECEIVABLE_KINDS) ? $get('jenis') : 'ringkasan',
@@ -65,7 +70,7 @@ class ConsignmentReportService
      */
     public function receivableSummary(array $filters): Collection
     {
-        $areaIds = $filters['area'] !== null ? [$filters['area']] : null;
+        $areaIds = ReportScope::areaIds($filters);
 
         $rows = DB::query()
             ->fromSub(ConsignmentService::receivablesQuery($areaIds), 'r')
@@ -143,7 +148,7 @@ class ConsignmentReportService
         [$from, $to] = [$filters['from']->toDateString(), $filters['to']->toDateString()];
         $with = ['area:id,name', 'outlet:id,code,name,deleted_at', 'creator:id,name,deleted_at'];
         $scope = fn (Builder $q) => $q
-            ->when($filters['area'] !== null, fn ($w) => $w->where('area_id', $filters['area']))
+            ->tap(fn ($w) => ReportScope::apply($w, 'area_id', $filters))
             ->when($filters['outlet'] !== null, fn ($w) => $w->where('outlet_id', $filters['outlet']));
 
         $documents = ConsignmentDocument::query()
@@ -218,7 +223,7 @@ class ConsignmentReportService
             $rows[] = ['Umur piutang', 'Hari sejak lapor terjual tertua yang belum tertutup pembayaran'];
         }
 
-        $rows[] = ['Area', $filters['area_name'] ?? 'Semua area'];
+        $rows[] = ['Area', ReportScope::areaLabel($filters)];
         $rows[] = ['Outlet', $outlet ? $outlet->name.' ('.$outlet->code.')' : 'Semua outlet'];
         $rows[] = ['Dibuat', CarbonImmutable::now(ConsignmentDocument::TIMEZONE)->format('d/m/Y H:i')];
 
@@ -241,7 +246,7 @@ class ConsignmentReportService
             ->select('consignment_document_items.*')
             ->where('consignment_documents.status', ConsignmentStatus::Tervalidasi->value)
             ->whereBetween('consignment_documents.document_date', [$filters['from']->toDateString(), $filters['to']->toDateString()])
-            ->when($filters['area'] !== null, fn ($q) => $q->where('consignment_documents.area_id', $filters['area']))
+            ->tap(fn ($q) => ReportScope::apply($q, 'consignment_documents.area_id', $filters))
             ->when($filters['outlet'] !== null, fn ($q) => $q->where('consignment_documents.outlet_id', $filters['outlet']))
             ->when($filters['type'] !== '', fn ($q) => $q->where('consignment_documents.type', $filters['type']))
             ->with([
@@ -266,16 +271,17 @@ class ConsignmentReportService
     // Pilihan filter
     // ------------------------------------------------------------------
 
-    /** @return Collection<int, Area> */
-    public function areas(): Collection
+    /** @param  list<int>|null  $scope  @return Collection<int, Area> */
+    public function areas(?array $scope = null): Collection
     {
-        return Area::query()->orderBy('name')->get(['id', 'name']);
+        return ReportScope::applyScope(Area::query(), 'id', $scope)->orderBy('name')->get(['id', 'name']);
     }
 
-    /** Outlet yang pernah punya dokumen/pembayaran konsinyasi. @return Collection<int, Outlet> */
-    public function outlets(): Collection
+    /** Outlet (di scope) yang pernah punya dokumen/pembayaran konsinyasi. @param  list<int>|null  $scope  @return Collection<int, Outlet> */
+    public function outlets(?array $scope = null): Collection
     {
         return Outlet::withTrashed()
+            ->tap(fn ($q) => ReportScope::applyScope($q, 'area_id', $scope))
             ->where(fn ($q) => $q
                 ->whereIn('id', ConsignmentDocument::query()->select('outlet_id')->distinct())
                 ->orWhereIn('id', ConsignmentPayment::query()->select('outlet_id')->distinct()))

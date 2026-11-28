@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\ConsignmentDocumentType;
+use App\Enums\ConsignmentStatus;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\StockMovementType;
 use App\Enums\VisitResult;
 use App\Exceptions\InsufficientStockException;
+use App\Models\ConsignmentDocumentItem;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Outlet;
@@ -47,6 +50,11 @@ class OrderService
         $items = $this->normalizeItems($items);
 
         return DB::transaction(function () use ($by, $outlet, $items, $visit, $notes) {
+            // Kunci saldo stok area PALING AWAL: di MySQL (REPEATABLE READ) snapshot transaksi dibuat pada
+            // baca biasa pertama, jadi kunci harus didapat sebelumnya agar hitungan "pending" di bawah
+            // melihat order/titip yang baru di-commit transaksi lain.
+            $this->lockAreaStock($outlet->area_id, array_keys($items));
+
             $outlet = Outlet::query()->lockForUpdate()->findOrFail($outlet->id);
 
             if (! $outlet->is_active || ! $this->visits->canVisit($by, $outlet)) {
@@ -76,11 +84,7 @@ class OrderService
             }
 
             // Kunci saldo stok area untuk produk ini supaya dua order bersamaan tidak lolos bersama.
-            ProductStock::query()->where('area_id', $outlet->area_id)
-                ->whereIn('product_id', array_keys($items))
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
+            $this->lockAreaStock($outlet->area_id, array_keys($items));
 
             $available = $this->availableStock($outlet->area_id, array_keys($items));
             foreach ($items as $productId => $qty) {
@@ -239,12 +243,41 @@ class OrderService
             ->selectRaw('order_items.product_id, SUM(order_items.quantity) as qty')
             ->pluck('qty', 'product_id');
 
+        // Titip konsinyasi yang menunggu validasi juga memesan stok area (sama dengan
+        // ConsignmentService::availableAreaStock), supaya dokumen yang lolos cek tetap bisa divalidasi.
+        $titip = ConsignmentDocumentItem::query()
+            ->join('consignment_documents', 'consignment_documents.id', '=', 'consignment_document_items.document_id')
+            ->where('consignment_documents.area_id', $areaId)
+            ->where('consignment_documents.type', ConsignmentDocumentType::Titip->value)
+            ->where('consignment_documents.status', ConsignmentStatus::MenungguValidasi->value)
+            ->when($productIds !== null, fn ($q) => $q->whereIn('consignment_document_items.product_id', $productIds))
+            ->groupBy('consignment_document_items.product_id')
+            ->selectRaw('consignment_document_items.product_id, SUM(consignment_document_items.quantity) as qty')
+            ->pluck('qty', 'product_id');
+
         $result = [];
-        foreach ($stocks->keys()->merge($pending->keys())->unique() as $productId) {
-            $result[(int) $productId] = max(0, (int) ($stocks[$productId] ?? 0) - (int) ($pending[$productId] ?? 0));
+        foreach ($stocks->keys()->merge($pending->keys())->merge($titip->keys())->unique() as $productId) {
+            $result[(int) $productId] = max(
+                0,
+                (int) ($stocks[$productId] ?? 0) - (int) ($pending[$productId] ?? 0) - (int) ($titip[$productId] ?? 0),
+            );
         }
 
         return $result;
+    }
+
+    /** @param  list<int>  $productIds */
+    private function lockAreaStock(?int $areaId, array $productIds): void
+    {
+        if ($areaId === null || $productIds === []) {
+            return;
+        }
+
+        ProductStock::query()->where('area_id', $areaId)
+            ->whereIn('product_id', $productIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
     }
 
     // ------------------------------------------------------------------

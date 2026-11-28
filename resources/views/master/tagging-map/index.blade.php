@@ -18,7 +18,9 @@
     {{-- Esc didengar di fase capture: setelah popup pernah dibuka, handler keyboard Leaflet
          menelan Esc di container peta (stopPropagation), jadi listener biasa tidak menerimanya. --}}
     <div x-data="taggingMap(@js($config))" x-on:keydown.escape.window.capture="cancelTagging()">
-        <x-page-header label="WILAYAH" title="Tagging Map" subtitle="Pantau dan tandai lokasi semua outlet." />
+        <x-page-header label="WILAYAH" title="Tagging Map" subtitle="Pantau dan tandai lokasi semua outlet.">
+            @include('master.tagging-map._view-switch')
+        </x-page-header>
 
         <x-page-overlap>
             {{-- Tab mobile/tablet: Peta | Daftar --}}

@@ -315,40 +315,17 @@ Route::prefix('asm')
         Route::post('/profile/logout-others', [AsmProfileController::class, 'logoutOtherDevices'])->name('profile.logout-others');
     });
 
-// Area khusus role Sales. EnsureUserIsActive (akun aktif & approved) juga sudah terpasang di
-// grup web; dicantumkan eksplisit di sini (Laravel menghapus duplikat, jadi hanya jalan sekali).
-Route::prefix('sales')
-    ->name('sales.')
-    ->middleware(['auth', 'role:sales', EnsureUserIsActive::class])
-    ->group(function () {
-        Route::get('/dashboard', function (Request $request) {
-            /** @var User $user */
-            $user = $request->user();
+// Area khusus role Sales: lihat routes/sales.php.
+require __DIR__ . '/sales.php';
 
-            return view('sales.dashboard', [
-                'greetingName' => filled($user->nickname) ? $user->nickname : $user->name,
-                'todayLabel' => CarbonImmutable::now(MasterDashboardService::TIMEZONE)->locale('id')->isoFormat('dddd, D MMMM YYYY'),
-                'areaName' => $user->area?->name ?? '-',
-            ]);
-        })->name('dashboard');
-    });
+// Halaman ASM untuk pengajuan Sales (keputusan cuti Sales): lihat routes/asm-sales.php.
+require __DIR__ . '/asm-sales.php';
 
-// Area khusus role Logistik. EnsureUserIsActive dicantumkan eksplisit seperti grup Sales
-// (sudah ada di grup web; Laravel menghapus duplikat, jadi hanya jalan sekali).
-Route::prefix('logistik')
-    ->name('logistik.')
-    ->middleware(['auth', 'role:logistik', EnsureUserIsActive::class])
-    ->group(function () {
-        Route::get('/dashboard', function (Request $request) {
-            /** @var User $user */
-            $user = $request->user();
+// Halaman Master tambahan (export laporan, lokasi pengguna aktif): lihat routes/master-extra.php.
+require __DIR__ . '/master-extra.php';
 
-            return view('logistik.dashboard', [
-                'greetingName' => filled($user->nickname) ? $user->nickname : $user->name,
-                'todayLabel' => CarbonImmutable::now(MasterDashboardService::TIMEZONE)->locale('id')->isoFormat('dddd, D MMMM YYYY'),
-            ]);
-        })->name('dashboard');
-    });
+// Area khusus role Logistik: lihat routes/logistik.php.
+require __DIR__ . '/logistik.php';
 
 // Foto kunjungan (disk privat) untuk semua role: izin lewat VisitPolicy (pemilik, ASM atasannya,
 // master); lainnya -> 403. Di luar grup role supaya master & sales (nanti) memakai URL yang sama.

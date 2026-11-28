@@ -72,6 +72,16 @@ class ConsignmentService
         $items = $this->normalizeItems($items);
 
         return DB::transaction(function () use ($by, $outlet, $items, $visit, $notes) {
+            // Kunci saldo stok area sebelum baca biasa pertama (snapshot MySQL REPEATABLE READ),
+            // supaya hitungan order/titip pending di bawah sudah melihat transaksi lain yang baru selesai.
+            if ($outlet->area_id !== null && $items !== []) {
+                ProductStock::query()->where('area_id', $outlet->area_id)
+                    ->whereIn('product_id', array_keys($items))
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+            }
+
             [$outlet, $visit] = $this->lockContext($by, $outlet, $visit);
 
             $products = Product::query()->approved()->active()
@@ -335,7 +345,7 @@ class ConsignmentService
         int $amount,
         string $paidAt,
         ConsignmentPaymentMethod|string $method,
-        UploadedFile $proof,
+        ?UploadedFile $proof,
         ?string $notes = null,
         ?Visit $visit = null,
     ): ConsignmentPayment {
@@ -357,7 +367,12 @@ class ConsignmentService
             throw ValidationException::withMessages(['paid_at' => 'Tanggal bayar tidak boleh di masa depan.']);
         }
 
-        $path = $this->storeProof($proof, $by);
+        // Bukti wajib kecuali tunai (pembayaran tunai lewat Kasir boleh tanpa foto nota).
+        if ($proof === null && $method !== ConsignmentPaymentMethod::Tunai) {
+            throw ValidationException::withMessages(['proof' => 'Bukti pembayaran wajib diunggah.']);
+        }
+
+        $path = $proof ? $this->storeProof($proof, $by) : null;
 
         try {
             return DB::transaction(function () use ($by, $outlet, $amount, $paidAt, $method, $path, $notes, $visit, $today) {
@@ -394,7 +409,9 @@ class ConsignmentService
                 return $payment->fresh(ConsignmentPayment::DETAIL_RELATIONS);
             });
         } catch (Throwable $e) {
-            Storage::disk(self::disk())->delete($path);
+            if ($path !== null) {
+                Storage::disk(self::disk())->delete($path);
+            }
 
             throw $e;
         }

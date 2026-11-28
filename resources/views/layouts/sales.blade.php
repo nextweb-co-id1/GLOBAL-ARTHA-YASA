@@ -1,13 +1,14 @@
 {{--
     Layout panel Sales: pembungkus tipis layouts/panel dengan konfigurasi Sales.
-    Menu dari config/menus/sales.php: Beranda saja; sheet "Lainnya" berisi Profil Saya & Keluar.
-    Tanpa angka badge maupun pembaruan berkala.
+    Menu dari config/menus/sales.php. Angka badge: pesan belum dibaca (dipolling lewat
+    sales.messages.unread-count).
 --}}
 @include('layouts.panel', ['panel' => [
     'label' => 'Panel Sales',
     'root' => 'Sales',
     'menu' => \App\Support\PanelMenu::for('sales'),
-    // Sementara memakai profil bawaan Breeze (route 'profile.edit').
-    'profileRoute' => 'profile.edit',
-    'profileActive' => 'profile.*',
+    'counts' => auth()->check() ? ['messages' => app(\App\Services\MessageService::class)->unreadCountFor(auth()->user())] : [],
+    'pollUrl' => route('sales.messages.unread-count'),
+    'profileRoute' => 'sales.profile.edit',
+    'profileActive' => 'sales.profile.*',
 ]])

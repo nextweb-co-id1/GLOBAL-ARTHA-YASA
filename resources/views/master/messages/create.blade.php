@@ -55,13 +55,13 @@
                 <div class="min-w-0">
                     <x-input-label for="asm_id" value="Kepada" />
                     <x-select-input id="asm_id" name="asm_id" class="mt-1.5 block h-11 w-full" required>
-                        <option value="">Pilih ASM</option>
+                        <option value="">Pilih ASM atau Sales</option>
                         @foreach ($recipients as $r)
-                            <option value="{{ $r['id'] }}" @selected($selectedAsm === (string) $r['id'])>{{ $r['name'] }}{{ $r['area'] ? ' · '.$r['area'] : '' }}</option>
+                            <option value="{{ $r['id'] }}" @selected($selectedAsm === (string) $r['id'])>{{ $r['name'] }} ({{ $r['role'] ?? 'ASM' }}){{ $r['area'] ? ' · '.$r['area'] : '' }}</option>
                         @endforeach
                     </x-select-input>
                     @if ($recipients->isEmpty())
-                        <p class="{{ $hint }}">Belum ada ASM aktif.</p>
+                        <p class="{{ $hint }}">Belum ada ASM atau Sales aktif.</p>
                     @endif
                     <x-input-error :messages="$errors->get('asm_id')" class="mt-1.5" />
                 </div>

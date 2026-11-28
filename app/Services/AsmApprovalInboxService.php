@@ -4,12 +4,18 @@ namespace App\Services;
 
 use App\Enums\ConsignmentDocumentType;
 use App\Enums\ConsignmentStatus;
+use App\Enums\LeaveStatus;
 use App\Enums\OrderStatus;
+use App\Models\AsmAreaRotation;
+use App\Models\Attendance;
 use App\Models\ConsignmentDocument;
+use App\Models\ConsignmentPayment;
+use App\Models\LeaveRequest;
 use App\Models\Order;
 use App\Models\User;
 use App\Support\AsmScope;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -21,10 +27,16 @@ use Illuminate\Support\Facades\Cache;
  * Jenis yang ditampilkan:
  *   - 'order'  : Order Sales menunggu verifikasi → asm.order-recap.show
  *   - 'lapor'  : Dokumen Lapor Sales menunggu validasi → asm.report-konsinyasi.show
+ *   - 'titip'  : Dokumen Titip Sales menunggu validasi → asm.sales-consignments.show
+ *   - 'retur'  : Dokumen Retur Sales menunggu validasi → asm.sales-consignments.show
+ *   - 'bayar'  : Pembayaran konsinyasi Sales menunggu validasi → asm.sales-consignment-payments.show
+ *   - 'cuti'   : Cuti/sakit/izin Sales bawahan (users.asm_id) menunggu → asm.sales-leaves.show
+ *   - 'absen'  : Absensi Sales bawahan (users.asm_id) belum diverifikasi → asm.absensi.show
+ *                (sudah absen masuk; hari ini baru muncul setelah absen pulang; maksimal
+ *                ABSEN_WINDOW_DAYS hari ke belakang dan tidak sebelum rotasi area ASM yang berjalan).
  *
- * Jenis yang BELUM ditampilkan (halaman detail ASM belum ada):
- *   - 'titip'  : Dokumen Titip Sales (ConsignmentDocument type=titip)
- *   - 'retur'  : Dokumen Retur Sales (ConsignmentDocument type=retur)
+ * order/lapor/titip/retur/bayar dibatasi area ASM (AsmScope). cuti/absen tidak terikat area
+ * (lewat users.asm_id): tetap tampil walau ASM belum punya area.
  *
  * N+1 dihindari: tiap jenis memakai satu query dengan eager load, lalu digabung di PHP.
  * Paginasi manual 20 per halaman.
@@ -37,11 +49,32 @@ class AsmApprovalInboxService
 
     public const TYPE_LAPOR = 'lapor';
 
+    public const TYPE_TITIP = 'titip';
+
+    public const TYPE_RETUR = 'retur';
+
+    public const TYPE_BAYAR = 'bayar';
+
+    public const TYPE_CUTI = 'cuti';
+
+    public const TYPE_ABSEN = 'absen';
+
     /** Label per jenis (urut tampil). */
     public const TYPE_LABELS = [
         self::TYPE_ORDER => 'Order Sales',
         self::TYPE_LAPOR => 'Laporan Konsinyasi',
+        self::TYPE_TITIP => 'Titip Konsinyasi',
+        self::TYPE_RETUR => 'Retur Konsinyasi',
+        self::TYPE_BAYAR => 'Pembayaran Konsinyasi',
+        self::TYPE_CUTI => 'Cuti / Sakit / Izin',
+        self::TYPE_ABSEN => 'Absen Sales',
     ];
+
+    /** Jenis yang tidak terikat area ASM (lewat users.asm_id). */
+    public const AREA_FREE_TYPES = [self::TYPE_CUTI, self::TYPE_ABSEN];
+
+    /** Absensi Sales yang belum diverifikasi hanya ditagih sejauh ini ke belakang (hari, termasuk hari ini). */
+    public const ABSEN_WINDOW_DAYS = 31;
 
     /** Cache key prefix untuk hitungan per ASM. */
     private const CACHE_PREFIX = 'asm_approval_count.';
@@ -72,14 +105,7 @@ class AsmApprovalInboxService
      */
     public function totalPending(User $asm): int
     {
-        $scope = AsmScope::for($asm);
-        $areaIds = $scope->areaIds();
-
-        if ($areaIds === []) {
-            return 0;
-        }
-
-        return $this->pendingOrderCount($areaIds) + $this->pendingLaporCount($areaIds);
+        return array_sum($this->countsByType(AsmScope::for($asm)->areaIds(), $asm));
     }
 
     // -------------------------------------------------------------------------
@@ -121,19 +147,18 @@ class AsmApprovalInboxService
      * @param  list<int>  $areaIds
      * @return LengthAwarePaginator<int, array<string, mixed>>
      */
-    public function paginate(array $filters, array $areaIds, ?string $path = null): LengthAwarePaginator
+    public function paginate(array $filters, array $areaIds, ?string $path = null, ?User $asm = null): LengthAwarePaginator
     {
-        if ($areaIds === []) {
-            return new LengthAwarePaginator([], 0, self::PER_PAGE, 1, [
-                'path' => $path ?? LengthAwarePaginator::resolveCurrentPath(),
-            ]);
-        }
-
+        $asm ??= auth()->user();
         $types = $filters['type'] !== '' ? [$filters['type']] : array_keys(self::TYPE_LABELS);
         $items = collect();
 
         foreach ($types as $type) {
-            $items = $items->concat($this->fetchItems($type, $areaIds, $filters));
+            // Tanpa area: hanya jenis yang tidak terikat area (cuti, absen) yang bisa tampil.
+            if ($areaIds === [] && ! in_array($type, self::AREA_FREE_TYPES, true)) {
+                continue;
+            }
+            $items = $items->concat($this->fetchItems($type, $areaIds, $filters, $asm));
         }
 
         // Urutkan terlama dulu (ascending submitted_at)
@@ -150,21 +175,31 @@ class AsmApprovalInboxService
     }
 
     /**
-     * Hitungan per jenis untuk kartu ringkasan.
+     * Hitungan per jenis untuk kartu ringkasan (semua kunci TYPE_LABELS selalu ada).
      *
      * @param  list<int>  $areaIds
      * @return array<string, int>
      */
-    public function countsByType(array $areaIds): array
+    public function countsByType(array $areaIds, ?User $asm = null): array
     {
+        $asm ??= auth()->user();
+        $hasAsm = $asm instanceof User;
+
+        $counts = array_fill_keys(array_keys(self::TYPE_LABELS), 0);
+        $counts[self::TYPE_CUTI] = $hasAsm ? $this->pendingCutiCount($asm) : 0;
+        $counts[self::TYPE_ABSEN] = $hasAsm ? $this->pendingAbsenQuery($asm)->count() : 0;
+
         if ($areaIds === []) {
-            return array_fill_keys(array_keys(self::TYPE_LABELS), 0);
+            return $counts;
         }
 
-        return [
+        return array_merge($counts, [
             self::TYPE_ORDER => $this->pendingOrderCount($areaIds),
             self::TYPE_LAPOR => $this->pendingLaporCount($areaIds),
-        ];
+            self::TYPE_TITIP => $this->pendingDocumentQuery(ConsignmentDocumentType::Titip, $areaIds)->count(),
+            self::TYPE_RETUR => $this->pendingDocumentQuery(ConsignmentDocumentType::Retur, $areaIds)->count(),
+            self::TYPE_BAYAR => $this->pendingPaymentQuery($areaIds)->count(),
+        ]);
     }
 
     // -------------------------------------------------------------------------
@@ -178,13 +213,156 @@ class AsmApprovalInboxService
      * @param  array{type: string, sales: int, dari: ?string, sampai: ?string, q: string, page: int}  $filters
      * @return Collection<int, array<string, mixed>>
      */
-    private function fetchItems(string $type, array $areaIds, array $filters): Collection
+    private function fetchItems(string $type, array $areaIds, array $filters, ?User $asm = null): Collection
     {
         return match ($type) {
             self::TYPE_ORDER => $this->fetchOrders($areaIds, $filters),
             self::TYPE_LAPOR => $this->fetchLapor($areaIds, $filters),
+            self::TYPE_TITIP => $this->fetchDocuments(ConsignmentDocumentType::Titip, self::TYPE_TITIP, $areaIds, $filters),
+            self::TYPE_RETUR => $this->fetchDocuments(ConsignmentDocumentType::Retur, self::TYPE_RETUR, $areaIds, $filters),
+            self::TYPE_BAYAR => $this->fetchPayments($areaIds, $filters),
+            self::TYPE_CUTI => $asm instanceof User ? $this->fetchCuti($asm, $filters) : collect(),
+            self::TYPE_ABSEN => $asm instanceof User ? $this->fetchAbsen($asm, $filters) : collect(),
             default => collect(),
         };
+    }
+
+    /**
+     * Cuti/sakit/izin Sales bawahan (users.asm_id) yang menunggu keputusan ASM.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function fetchCuti(User $asm, array $filters): Collection
+    {
+        $query = $this->pendingCutiQuery($asm)
+            ->with('user:id,name')
+            ->orderBy('created_at')
+            ->orderBy('id');
+
+        if ($filters['sales'] > 0) {
+            $query->where('user_id', $filters['sales']);
+        }
+        if ($filters['dari'] !== null) {
+            $query->where('end_date', '>=', $filters['dari']);
+        }
+        if ($filters['sampai'] !== null) {
+            $query->where('start_date', '<=', $filters['sampai']);
+        }
+        if ($filters['q'] !== '') {
+            $like = '%'.addcslashes($filters['q'], '%_\\').'%';
+            $query->where(fn ($w) => $w->where('reason', 'like', $like)
+                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $like)));
+        }
+
+        return $query->get()->map(fn (LeaveRequest $l) => [
+            'id' => $l->id,
+            'type' => self::TYPE_CUTI,
+            'type_label' => self::TYPE_LABELS[self::TYPE_CUTI],
+            'number' => $l->typeLabel().' · '.LeaveRequestService::days($l).' hari',
+            'submitter' => $l->user?->name ?? '-',
+            'outlet' => $l->start_date->locale('id')->isoFormat('D MMM')
+                .($l->start_date->equalTo($l->end_date) ? '' : ' – '.$l->end_date->locale('id')->isoFormat('D MMM YYYY')),
+            'outlet_code' => '',
+            'submitted_at' => CarbonImmutable::parse($l->created_at)->setTimezone('Asia/Jakarta'),
+            'value' => 0,
+            'detail_url' => route('asm.sales-leaves.show', $l->id),
+        ]);
+    }
+
+    private function pendingCutiQuery(User $asm): Builder
+    {
+        return LeaveRequest::query()
+            ->where('status', LeaveStatus::Pending->value)
+            ->whereHas('user', fn ($u) => $u->where('role', User::ROLE_SALES)->where('asm_id', $asm->id));
+    }
+
+    private function pendingCutiCount(User $asm): int
+    {
+        return $this->pendingCutiQuery($asm)->count();
+    }
+
+    /**
+     * Absensi Sales bawahan (users.asm_id) yang belum diverifikasi.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function fetchAbsen(User $asm, array $filters): Collection
+    {
+        $query = $this->pendingAbsenQuery($asm)
+            ->with('user:id,name', 'area:id,name')
+            ->orderBy('date')
+            ->orderBy('id');
+
+        if ($filters['sales'] > 0) {
+            $query->where('user_id', $filters['sales']);
+        }
+        if ($filters['dari'] !== null) {
+            $query->where('date', '>=', $filters['dari']);
+        }
+        if ($filters['sampai'] !== null) {
+            $query->where('date', '<=', $filters['sampai']);
+        }
+        if ($filters['q'] !== '') {
+            $like = '%'.addcslashes($filters['q'], '%_\\').'%';
+            $query->whereHas('user', fn ($u) => $u->where('name', 'like', $like));
+        }
+
+        return $query->get()->map(function (Attendance $a) {
+            $time = 'Masuk '.Attendance::time($a->check_in_at)
+                .' · '.($a->check_out_at ? 'Pulang '.Attendance::time($a->check_out_at) : 'Belum pulang');
+            $late = $a->check_in_status === 'terlambat' ? ' · Terlambat '.(int) $a->late_minutes.' menit' : '';
+
+            return [
+                'id' => $a->id,
+                'type' => self::TYPE_ABSEN,
+                'type_label' => self::TYPE_LABELS[self::TYPE_ABSEN],
+                'number' => 'Absen '.$a->date->locale('id')->isoFormat('D MMM YYYY'),
+                'submitter' => $a->user?->name ?? '-',
+                'outlet' => $time.$late,
+                'outlet_code' => $a->area?->name ?? '',
+                'submitted_at' => CarbonImmutable::parse($a->check_out_at ?? $a->check_in_at)->setTimezone('Asia/Jakarta'),
+                'value' => 0,
+                'detail_url' => route('asm.absensi.show', $a->id),
+            ];
+        });
+    }
+
+    /**
+     * Absensi Sales bawahan belum diverifikasi: sudah absen masuk; hari ini baru muncul setelah
+     * absen pulang (hari lalu tetap muncul walau lupa pulang); tidak lebih lama dari absenSince().
+     */
+    private function pendingAbsenQuery(User $asm): Builder
+    {
+        $today = AsmAreaRotation::today();
+
+        return Attendance::query()
+            ->whereNull('verified_at')
+            ->whereNotNull('check_in_at')
+            ->where('date', '>=', $this->absenSince($asm))
+            ->where(fn ($q) => $q->whereNotNull('check_out_at')->orWhere('date', '<', $today))
+            ->whereHas('user', fn ($u) => $u->where('role', User::ROLE_SALES)->where('asm_id', $asm->id));
+    }
+
+    /**
+     * Tanggal awal tagihan verifikasi absen: ABSEN_WINDOW_DAYS hari ke belakang (termasuk hari ini),
+     * dan tidak sebelum awal rotasi area ASM yang sedang berjalan (bila ada).
+     */
+    private function absenSince(User $asm): string
+    {
+        $today = AsmAreaRotation::today();
+        $since = CarbonImmutable::parse($today)->subDays(self::ABSEN_WINDOW_DAYS - 1)->toDateString();
+
+        $rotationStart = AsmAreaRotation::query()
+            ->where('asm_id', $asm->id)
+            ->whereDate('start_date', '<=', $today)
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $today))
+            ->min('start_date');
+
+        if ($rotationStart !== null) {
+            $since = max($since, CarbonImmutable::parse($rotationStart)->toDateString());
+        }
+
+        return $since;
     }
 
     /**
@@ -278,6 +456,95 @@ class AsmApprovalInboxService
             'value' => (int) $d->total,
             'detail_url' => route('asm.report-konsinyasi.show', $d->id),
         ]);
+    }
+
+    /**
+     * Dokumen Titip / Retur Sales menunggu validasi (area ASM).
+     *
+     * @param  list<int>  $areaIds
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function fetchDocuments(ConsignmentDocumentType $docType, string $type, array $areaIds, array $filters): Collection
+    {
+        $query = $this->pendingDocumentQuery($docType, $areaIds)
+            ->with('outlet:id,code,name', 'creator:id,name')
+            ->orderBy('document_date')
+            ->orderBy('id');
+
+        if ($filters['sales'] > 0) {
+            $query->createdBy($filters['sales']);
+        }
+        $query->inPeriod($filters['dari'], $filters['sampai']);
+        if ($filters['q'] !== '') {
+            $query->search($filters['q']);
+        }
+
+        return $query->get()->map(fn (ConsignmentDocument $d) => [
+            'id' => $d->id,
+            'type' => $type,
+            'type_label' => self::TYPE_LABELS[$type],
+            'number' => $d->number,
+            'submitter' => $d->creator?->name ?? '-',
+            'outlet' => $d->outlet?->name ?? '-',
+            'outlet_code' => $d->outlet?->code ?? '',
+            'submitted_at' => CarbonImmutable::parse($d->created_at)->setTimezone('Asia/Jakarta'),
+            'value' => (int) $d->total,
+            'detail_url' => route('asm.sales-consignments.show', $d->id),
+        ]);
+    }
+
+    /** @param  list<int>  $areaIds */
+    private function pendingDocumentQuery(ConsignmentDocumentType $docType, array $areaIds): Builder
+    {
+        return ConsignmentDocument::query()
+            ->type($docType)
+            ->forArea($areaIds)
+            ->where('status', ConsignmentStatus::MenungguValidasi)
+            ->whereHas('creator', fn ($q) => $q->where('role', User::ROLE_SALES));
+    }
+
+    /**
+     * Pembayaran konsinyasi Sales menunggu validasi (area ASM).
+     *
+     * @param  list<int>  $areaIds
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function fetchPayments(array $areaIds, array $filters): Collection
+    {
+        $query = $this->pendingPaymentQuery($areaIds)
+            ->with('outlet:id,code,name', 'creator:id,name')
+            ->orderBy('paid_at')
+            ->orderBy('id');
+
+        if ($filters['sales'] > 0) {
+            $query->createdBy($filters['sales']);
+        }
+        $query->inPeriod($filters['dari'], $filters['sampai']);
+        if ($filters['q'] !== '') {
+            $query->search($filters['q']);
+        }
+
+        return $query->get()->map(fn (ConsignmentPayment $p) => [
+            'id' => $p->id,
+            'type' => self::TYPE_BAYAR,
+            'type_label' => self::TYPE_LABELS[self::TYPE_BAYAR],
+            'number' => $p->number,
+            'submitter' => $p->creator?->name ?? '-',
+            'outlet' => $p->outlet?->name ?? '-',
+            'outlet_code' => $p->outlet?->code ?? '',
+            'submitted_at' => CarbonImmutable::parse($p->created_at)->setTimezone('Asia/Jakarta'),
+            'value' => (int) $p->amount,
+            'detail_url' => route('asm.sales-consignment-payments.show', $p->id),
+        ]);
+    }
+
+    /** @param  list<int>  $areaIds */
+    private function pendingPaymentQuery(array $areaIds): Builder
+    {
+        return ConsignmentPayment::query()
+            ->whereIn('area_id', $areaIds)
+            ->where('status', ConsignmentStatus::MenungguValidasi)
+            ->whereHas('creator', fn ($q) => $q->where('role', User::ROLE_SALES));
     }
 
     // -------------------------------------------------------------------------

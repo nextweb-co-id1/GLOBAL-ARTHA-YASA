@@ -6,89 +6,36 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
+/**
+ * Profil bawaan Breeze (/profile). Semua role punya halaman Profil Saya di panelnya, jadi /profile
+ * hanya mengarahkan ke sana. Sales & Logistik tidak bisa mengubah nama lengkap atau menghapus
+ * akunnya sendiri lewat /profile (akun dikelola atasan/Master).
+ */
 class ProfileTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_profile_page_redirects_sales_and_logistik_to_their_panel(): void
+    public function test_profile_page_redirects_every_role_to_its_panel_profile(): void
     {
-        // Sementara Sales & Logistik belum punya halaman profil: /profile kembali ke Beranda panel.
-        foreach (['sales', 'logistik'] as $role) {
+        foreach (['sales' => 'sales.profile.edit', 'logistik' => 'logistik.profile.edit', 'asm' => 'asm.profile.edit', 'master' => 'master.profile.edit'] as $role => $route) {
             $user = User::factory()->create(['role' => $role]);
 
-            $this->actingAs($user)->get('/profile')->assertRedirect(route($role.'.dashboard'));
+            $this->actingAs($user)->get('/profile')->assertRedirect(route($route));
         }
     }
 
-    public function test_profile_name_can_be_updated(): void
+    public function test_sales_and_logistik_cannot_update_or_delete_via_breeze_profile(): void
     {
-        $user = User::factory()->create();
+        foreach (['sales', 'logistik'] as $role) {
+            $user = User::factory()->create(['role' => $role, 'name' => 'Nama Asli', 'username' => 'username.'.$role]);
 
-        $response = $this
-            ->actingAs($user)
-            ->patch('/profile', [
-                'name' => 'Test User',
-            ]);
+            $this->actingAs($user)->patch('/profile', ['name' => 'Nama Baru', 'username' => 'ganti.'.$role])->assertForbidden();
+            $this->actingAs($user)->delete('/profile', ['password' => 'password'])->assertForbidden();
 
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
-
-        $this->assertSame('Test User', $user->refresh()->name);
-    }
-
-    public function test_username_can_not_be_changed_from_profile(): void
-    {
-        $user = User::factory()->create(['username' => 'username.asli']);
-
-        $response = $this
-            ->actingAs($user)
-            ->patch('/profile', [
-                'name' => 'Test User',
-                'username' => 'username.baru',
-            ]);
-
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
-
-        $this->assertSame('username.asli', $user->refresh()->username);
-    }
-
-    public function test_user_can_delete_their_account(): void
-    {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->delete('/profile', [
-                'password' => 'password',
-            ]);
-
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/');
-
-        $this->assertGuest();
-        // Akun di-soft delete: riwayat tetap ada, tapi tidak bisa dipakai lagi.
-        $this->assertSoftDeleted($user);
-    }
-
-    public function test_correct_password_must_be_provided_to_delete_account(): void
-    {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->from('/profile')
-            ->delete('/profile', [
-                'password' => 'wrong-password',
-            ]);
-
-        $response
-            ->assertSessionHasErrorsIn('userDeletion', 'password')
-            ->assertRedirect('/profile');
-
-        $this->assertNotNull($user->fresh());
+            $user->refresh();
+            $this->assertSame('Nama Asli', $user->name);
+            $this->assertSame('username.'.$role, $user->username);
+            $this->assertNotSoftDeleted($user);
+        }
     }
 }

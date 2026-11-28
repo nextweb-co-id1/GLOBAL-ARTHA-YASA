@@ -151,12 +151,7 @@ class PaymentService
         $service = app(ConsignmentService::class);
         $outlet = \App\Models\Outlet::findOrFail($outletId);
 
-        // ConsignmentService::createPayment memerlukan UploadedFile, bukan null
-        // Jika tunai tanpa bukti, buat dummy file kosong
-        if ($method === ConsignmentPaymentMethod::Tunai && ! $proof) {
-            $proof = UploadedFile::fake()->image('dummy.jpg', 1, 1);
-        }
-
+        // Tunai tanpa bukti: proof null (tidak membuat file palsu).
         return $service->createPayment($by, $outlet, $amount, $paidAt, $method->value, $proof, $notes);
     }
 

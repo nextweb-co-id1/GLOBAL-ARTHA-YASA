@@ -8,7 +8,11 @@
     'label' => 'Panel ASM',
     'root' => 'ASM',
     'menu' => \App\Support\PanelMenu::for('asm'),
-    'counts' => ['approvals' => $asmApprovalCount ?? 0],
+    // 'messages': percakapan Komunikasi belum dibaca (dipolling lewat asm.messages.unread-count).
+    'counts' => [
+        'approvals' => $asmApprovalCount ?? 0,
+        'messages' => auth()->check() && auth()->user()->isAsm() ? app(\App\Services\MessageService::class)->unreadCountFor(auth()->user()) : 0,
+    ],
     // Titik hijau di menu Kunjungan selama ASM punya kunjungan berjalan (satu query ringan).
     'dots' => ['activeVisit' => auth()->check() && \App\Models\Visit::query()->where('user_id', auth()->id())->running()->exists()],
     'pollUrl' => \Illuminate\Support\Facades\Route::has('asm.messages.unread-count') ? route('asm.messages.unread-count') : null,

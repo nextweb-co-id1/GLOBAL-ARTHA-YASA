@@ -151,6 +151,9 @@
                 </div>
             </section>
         @endif
+
+        {{-- Verifikasi ASM (hanya absensi Sales bawahan; jenis "absen" di Approval) --}}
+        @include('asm.sales-attendances._verification', ['attendance' => $attendance])
     </x-page-overlap>
 
     @if (($attendance->check_in_latitude && $attendance->check_in_longitude) || ($attendance->check_out_latitude && $attendance->check_out_longitude))

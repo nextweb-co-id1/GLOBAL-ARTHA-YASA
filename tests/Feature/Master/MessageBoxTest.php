@@ -129,12 +129,13 @@ class MessageBoxTest extends TestCase
     {
         $inactive = User::factory()->asm()->create(['is_active' => false]);
         $pending = User::factory()->asm()->pending()->create();
-        $sales = User::factory()->create();
+        // Sales boleh jadi penerima (menu Pesan panel Sales); role lain tidak.
+        $logistik = User::factory()->logistik()->create();
 
-        foreach ([$inactive, $pending, $sales] as $user) {
+        foreach ([$inactive, $pending, $logistik] as $user) {
             $this->actingAs($this->master)->post(route('master.messages.store'), [
                 'asm_id' => $user->id, 'category' => 'lainnya', 'subject' => 'Halo', 'body' => 'Isi',
-            ])->assertSessionHasErrors(['asm_id' => 'Penerima harus ASM yang aktif.']);
+            ])->assertSessionHasErrors(['asm_id' => 'Penerima harus ASM atau Sales yang aktif.']);
         }
 
         $this->expectException(ValidationException::class);

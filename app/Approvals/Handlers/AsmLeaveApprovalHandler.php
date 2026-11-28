@@ -148,8 +148,13 @@ class AsmLeaveApprovalHandler extends BaseApprovalHandler
         }
 
         $attachment = null;
-        if (filled($model->attachment_path) && Storage::disk('public')->exists($model->attachment_path)) {
-            $attachment = Storage::disk('public')->url($model->attachment_path);
+        // Lampiran ASM disimpan di disk private (Asm\LeaveRequestController); data lama mungkin di public.
+        if (filled($model->attachment_path)) {
+            if (Storage::disk('private')->exists($model->attachment_path)) {
+                $attachment = route('private.files.show', ['path' => $model->attachment_path]);
+            } elseif (Storage::disk('public')->exists($model->attachment_path)) {
+                $attachment = Storage::disk('public')->url($model->attachment_path);
+            }
         }
 
         return [

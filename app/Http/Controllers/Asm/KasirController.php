@@ -399,7 +399,7 @@ class KasirController extends Controller
 
         $disk = Storage::disk(PaymentService::disk());
 
-        abort_unless($disk->exists($payment->proof_path), 404);
+        abort_unless($payment->proof_path && $disk->exists($payment->proof_path), 404);
 
         $extension = pathinfo($payment->proof_path, PATHINFO_EXTENSION);
         $mimeType = match (strtolower($extension)) {

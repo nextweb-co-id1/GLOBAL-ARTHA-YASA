@@ -90,7 +90,7 @@
                         </x-select-input>
                     </div>
                     <div class="min-w-0">
-                        <x-input-label for="filter-asm" value="ASM" />
+                        <x-input-label for="filter-asm" value="ASM / Sales" />
                         <x-select-input id="filter-asm" name="asm" class="mt-1.5 block h-11 w-full">
                             <option value="">Semua</option>
                             @foreach ($asms as $asm)

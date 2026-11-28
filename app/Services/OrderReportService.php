@@ -8,12 +8,14 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Outlet;
 use App\Models\User;
+use App\Support\ReportScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
  * Laporan Order (Export Laporan master): filter & query bersama untuk export "Per order" dan
  * "Per item". Periode berdasarkan orders.order_date (aturan periode sama dengan dashboard).
+ * Dipakai juga Export Laporan Area (ASM) dengan $scope = area ASM (lihat App\Support\ReportScope).
  */
 class OrderReportService
 {
@@ -28,12 +30,14 @@ class OrderReportService
 
     /**
      * @param  array<string, mixed>  $query
-     * @return array{kind: string, period: string, from: \Carbon\Carbon, to: \Carbon\Carbon, dari: string, sampai: string, label: string, area: ?int, area_name: ?string, status: string, user: ?int, outlet: ?int}
+     * @param  list<int>|null  $scope  area yang boleh dilihat (null = semua)
+     * @return array{kind: string, period: string, from: \Carbon\Carbon, to: \Carbon\Carbon, dari: string, sampai: string, label: string, area: ?int, area_name: ?string, status: string, user: ?int, outlet: ?int, scope: ?list<int>, scope_label: ?string}
      */
-    public function filters(array $query): array
+    public function filters(array $query, ?array $scope = null): array
     {
         $get = fn (string $key) => is_string($query[$key] ?? null) ? trim($query[$key]) : '';
-        $period = $this->dashboard->filters($query, $this->areas());
+        $areas = $this->areas($scope);
+        $period = $this->dashboard->filters($query, $areas) + ReportScope::keys($scope, $areas);
 
         $kind = $get('jenis');
         // Status: '' (tidak dikirim) -> default Terverifikasi; 'semua' -> semua status.
@@ -96,26 +100,26 @@ class OrderReportService
     // Pilihan filter
     // ------------------------------------------------------------------
 
-    /** @return Collection<int, Area> */
-    public function areas(): Collection
+    /** @param  list<int>|null  $scope  @return Collection<int, Area> */
+    public function areas(?array $scope = null): Collection
     {
-        return Area::query()->orderBy('name')->get(['id', 'name']);
+        return ReportScope::applyScope(Area::query(), 'id', $scope)->orderBy('name')->get(['id', 'name']);
     }
 
-    /** Akun yang pernah membuat order. @return Collection<int, User> */
-    public function creators(): Collection
+    /** Akun yang pernah membuat order (di scope). @param  list<int>|null  $scope  @return Collection<int, User> */
+    public function creators(?array $scope = null): Collection
     {
         return User::withTrashed()
-            ->whereIn('id', Order::query()->select('created_by')->distinct())
+            ->whereIn('id', ReportScope::applyScope(Order::query(), 'area_id', $scope)->select('created_by')->distinct())
             ->orderBy('name')
             ->get(['id', 'name', 'role', 'deleted_at']);
     }
 
-    /** Outlet yang punya order. @return Collection<int, Outlet> */
-    public function outlets(): Collection
+    /** Outlet yang punya order (di scope). @param  list<int>|null  $scope  @return Collection<int, Outlet> */
+    public function outlets(?array $scope = null): Collection
     {
         return Outlet::withTrashed()
-            ->whereIn('id', Order::query()->select('outlet_id')->distinct())
+            ->whereIn('id', ReportScope::applyScope(Order::query(), 'area_id', $scope)->select('outlet_id')->distinct())
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'deleted_at']);
     }
@@ -127,7 +131,7 @@ class OrderReportService
     {
         return $query
             ->whereBetween("{$table}.order_date", [$filters['from']->toDateString(), $filters['to']->toDateString()])
-            ->when($filters['area'] !== null, fn (Builder $q) => $q->where("{$table}.area_id", $filters['area']))
+            ->tap(fn (Builder $q) => ReportScope::apply($q, "{$table}.area_id", $filters))
             ->when($filters['status'] !== 'semua', fn (Builder $q) => $q->where("{$table}.status", $filters['status']))
             ->when($filters['user'] !== null, fn (Builder $q) => $q->where("{$table}.created_by", $filters['user']))
             ->when($filters['outlet'] !== null, fn (Builder $q) => $q->where("{$table}.outlet_id", $filters['outlet']));

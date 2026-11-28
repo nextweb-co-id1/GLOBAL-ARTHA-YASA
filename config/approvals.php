@@ -19,6 +19,8 @@ return [
         App\Approvals\Handlers\StockInputApprovalHandler::class,
         App\Approvals\Handlers\StockEditApprovalHandler::class,
         App\Approvals\Handlers\OutletChangeApprovalHandler::class,
+        // Panel Logistik: perubahan data SKU yang sudah disetujui.
+        App\Approvals\Handlers\ProductChangeApprovalHandler::class,
     ],
 
     // Field outlet yang boleh diajukan berubah oleh ASM/Sales (OutletChangeRequestService)

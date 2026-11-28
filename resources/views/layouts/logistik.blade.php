@@ -7,7 +7,6 @@
     'label' => 'Panel Logistik',
     'root' => 'Logistik',
     'menu' => \App\Support\PanelMenu::for('logistik'),
-    // Sementara memakai profil bawaan Breeze (route 'profile.edit').
-    'profileRoute' => 'profile.edit',
-    'profileActive' => 'profile.*',
+    'profileRoute' => 'logistik.profile.edit',
+    'profileActive' => 'logistik.profile.*',
 ]])

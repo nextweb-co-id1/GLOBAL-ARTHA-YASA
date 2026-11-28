@@ -28,7 +28,7 @@ class StoreMessageRequest extends ReplyMessageRequest
 
         return parent::rules() + [
             'asm_id' => ['required', 'integer', Rule::exists('users', 'id')->where(fn ($q) => $q
-                ->where('role', User::ROLE_ASM)
+                ->whereIn('role', [User::ROLE_ASM, User::ROLE_SALES])
                 ->where('is_active', true)
                 ->where('approval_status', User::APPROVAL_APPROVED)
                 ->whereNull('deleted_at'))],
@@ -49,9 +49,9 @@ class StoreMessageRequest extends ReplyMessageRequest
     public function messages(): array
     {
         return parent::messages() + [
-            'asm_id.required' => 'Pilih ASM penerima.',
+            'asm_id.required' => 'Pilih penerima (ASM atau Sales).',
             'asm_id.integer' => 'Penerima tidak valid.',
-            'asm_id.exists' => 'Penerima harus ASM yang aktif.',
+            'asm_id.exists' => 'Penerima harus ASM atau Sales yang aktif.',
             'category.required' => 'Pilih kategori.',
             'category.in' => 'Kategori tidak valid.',
             'subject.required' => 'Subjek wajib diisi.',

@@ -23,13 +23,12 @@ class ProfileController extends Controller
         if ($request->user()->isAsm()) {
             return Redirect::route('asm.profile.edit');
         }
-        // Sales belum punya halaman profil; sementara kembali ke Beranda Sales.
+        // Sales & Logistik punya halaman profil di panelnya.
         if ($request->user()->isSales()) {
-            return Redirect::route('sales.dashboard');
+            return Redirect::route('sales.profile.edit');
         }
-        // Logistik belum punya halaman profil; sementara kembali ke Beranda Logistik.
         if ($request->user()->isLogistik()) {
-            return Redirect::route('logistik.dashboard');
+            return Redirect::route('logistik.profile.edit');
         }
 
         return view('profile.edit', [
@@ -44,6 +43,7 @@ class ProfileController extends Controller
     {
         // ASM mengubah profil lewat /asm/profile (nama lengkap diatur Master).
         abort_if($request->user()->isAsm(), 403, 'Ubah profil ASM lewat halaman Profil Saya.');
+        abort_if($request->user()->isSales() || $request->user()->isLogistik(), 403, 'Ubah profil lewat halaman Profil Saya di panel Anda.');
 
         // Hanya field yang tervalidasi (nama) yang disimpan; username tidak bisa diubah di sini.
         $request->user()->fill($request->validated());
@@ -61,6 +61,8 @@ class ProfileController extends Controller
         // Akun master & ASM tidak bisa menghapus dirinya sendiri.
         abort_if($request->user()->isMaster(), 403, 'Akun master tidak bisa dihapus.');
         abort_if($request->user()->isAsm(), 403, 'Akun ASM tidak bisa dihapus.');
+        // Akun Sales & Logistik dikelola atasan (ASM/Master), tidak bisa menghapus dirinya sendiri.
+        abort_if($request->user()->isSales() || $request->user()->isLogistik(), 403, 'Akun ini dikelola atasan dan tidak bisa dihapus sendiri.');
 
         $request->validateWithBag('userDeletion', [
             'password' => ['required', 'current_password'],

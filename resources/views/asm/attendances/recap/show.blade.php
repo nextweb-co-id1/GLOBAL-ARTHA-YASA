@@ -100,6 +100,9 @@
                                 </td>
                                 <td class="px-5 py-3">
                                     @if($att)
+                                        @if ($att->verified_at)
+                                            <span class="mr-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">Terverifikasi</span>
+                                        @endif
                                         <a href="{{ route('asm.absensi.show', $att) }}" class="inline-flex items-center text-blue-700 hover:text-blue-800 dark:text-blue-400">
                                             <x-icon name="chevron-right" class="h-5 w-5" />
                                         </a>

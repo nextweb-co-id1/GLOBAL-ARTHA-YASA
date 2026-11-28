@@ -24,6 +24,18 @@ class AttendanceService
     public function __construct(private SettingService $settings) {}
 
     /**
+     * Sebutan absen sesuai peran: Sales "absen pagi/sore" (dokumen alur), lainnya "absen masuk/pulang".
+     */
+    public static function label(User $user, string $kind): string
+    {
+        if ($user->isSales()) {
+            return $kind === 'in' ? 'absen pagi' : 'absen sore';
+        }
+
+        return $kind === 'in' ? 'absen masuk' : 'absen pulang';
+    }
+
+    /**
      * Absen masuk. Waktu check-in diambil dari server (WIB).
      * Status terlambat dihitung dan disimpan (tidak dihitung ulang bila pengaturan berubah).
      *
@@ -40,7 +52,7 @@ class AttendanceService
             ->first();
 
         if ($existing?->check_in_at !== null) {
-            throw new \InvalidArgumentException('Anda sudah absen masuk hari ini.');
+            throw new \InvalidArgumentException('Anda sudah '.self::label($user, 'in').' hari ini.');
         }
 
         [$status, $lateMinutes] = $this->calculateLateStatus($now, $date);
@@ -50,7 +62,8 @@ class AttendanceService
         $data = [
             'user_id' => $user->id,
             'date' => $date,
-            'area_id' => $user->area_id,
+            // Sales: area tempat bertugas hari ini (rotasi/penempatan aktif); lainnya: area di profil.
+            'area_id' => $user->isSales() ? ($user->currentArea()?->id ?? $user->area_id) : $user->area_id,
             'check_in_at' => $now,
             'check_in_latitude' => $latitude,
             'check_in_longitude' => $longitude,
@@ -84,11 +97,11 @@ class AttendanceService
             ->first();
 
         if (! $attendance || $attendance->check_in_at === null) {
-            throw new \InvalidArgumentException('Anda belum absen masuk hari ini.');
+            throw new \InvalidArgumentException('Anda belum '.self::label($user, 'in').' hari ini.');
         }
 
         if ($attendance->check_out_at !== null) {
-            throw new \InvalidArgumentException('Anda sudah absen pulang hari ini.');
+            throw new \InvalidArgumentException('Anda sudah '.self::label($user, 'out').' hari ini.');
         }
 
         $photoPath = $this->storePhoto($photo, $user->id, $date, 'out');

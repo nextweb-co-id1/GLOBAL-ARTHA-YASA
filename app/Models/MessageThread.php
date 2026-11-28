@@ -137,7 +137,7 @@ class MessageThread extends Model
             return 'Menunggu balasan Anda';
         }
 
-        return $waiting === 'asm' ? 'Menunggu balasan ASM' : 'Menunggu balasan Master';
+        return $waiting === 'asm' ? 'Menunggu balasan '.($this->asm?->isSales() ? 'Sales' : 'ASM') : 'Menunggu balasan Master';
     }
 
     /** Belum dibaca oleh $user? Memakai kolom unread_for_viewer (scope withUnreadFor) bila ada. */
@@ -159,7 +159,8 @@ class MessageThread extends Model
     {
         match (true) {
             $user->isMaster() => null,
-            $user->isAsm() => $query->where('message_threads.asm_id', $user->id),
+            // asm_id = peserta percakapan (ASM, atau Sales untuk menu Pesan Sales).
+            $user->isAsm(), $user->isSales() => $query->where('message_threads.asm_id', $user->id),
             default => $query->whereRaw('1 = 0'),
         };
     }

@@ -1,11 +1,12 @@
 {{--
     Approval ASM: kotak masuk semua dokumen yang menunggu persetujuan ASM.
     Proses setuju/tolak TIDAK di halaman ini; tiap baris "Periksa" membuka halaman
-    detail yang sudah ada (Rekap Order, Report Konsinyasi), aksi tetap di sana.
+    detail masing-masing (Rekap Order, Report Konsinyasi, Validasi Konsinyasi Sales,
+    Cuti Sales, Detail Absensi), aksi tetap di sana.
 
     Variabel:
       $filters      : array{type, sales, dari, sampai, q, page}
-      $counts       : array{order: int, lapor: int}
+      $counts       : array<string, int> per jenis (order, lapor, titip, retur, bayar, cuti, absen)
       $items        : LengthAwarePaginator<array<string, mixed>>
       $salesOptions : Collection<User>
       $hasAreas     : bool
@@ -32,7 +33,7 @@
     $num = fn (int $v) => number_format($v, 0, ',', '.');
     $rp  = fn (int $v) => 'Rp '.number_format($v, 0, ',', '.');
 
-    // Hitungan untuk 4 kartu ringkasan
+    // Hitungan untuk kartu ringkasan
     $totalPending = array_sum($counts);
     $lateCount = $items->filter(fn ($item) => $isLate($item))->count();
 @endphp
@@ -49,25 +50,28 @@
             </p>
         @endunless
 
-        @if ($hasAreas)
-            {{-- Kartu statistik --}}
-            <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {{-- Tanpa area: jenis yang terikat area kosong, cuti & absen Sales bawahan tetap tampil. --}}
+            {{-- Kartu statistik: ringkasan + per jenis (klik = filter jenis) --}}
+            <section class="grid grid-cols-2 gap-4">
                 <div class="{{ $card }} p-4">
                     <p class="text-xs text-slate-500 dark:text-slate-400">Total Menunggu</p>
                     <p class="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{{ $num($totalPending) }}</p>
                 </div>
                 <div class="{{ $card }} p-4">
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Order Sales</p>
-                    <p class="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{{ $num($counts[AsmApprovalInboxService::TYPE_ORDER] ?? 0) }}</p>
-                </div>
-                <div class="{{ $card }} p-4">
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Laporan Konsinyasi</p>
-                    <p class="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{{ $num($counts[AsmApprovalInboxService::TYPE_LAPOR] ?? 0) }}</p>
-                </div>
-                <div class="{{ $card }} p-4">
                     <p class="text-xs text-slate-500 dark:text-slate-400">Lewat 1 Hari</p>
                     <p class="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400">{{ $num($lateCount) }}</p>
                 </div>
+            </section>
+            <section aria-label="Menunggu per jenis" class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+                @foreach ($typeLabels as $key => $label)
+                    @php $active = $filters['type'] === $key; @endphp
+                    <a href="{{ route('asm.approval.index', $active ? [] : ['jenis' => $key]) }}"
+                       @if ($active) aria-current="true" @endif
+                       class="{{ $card }} block p-3 hover:border-blue-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:border-blue-700 {{ $active ? 'ring-2 ring-blue-600 dark:ring-blue-500' : '' }}">
+                        <p class="text-xs leading-tight text-slate-500 dark:text-slate-400">{{ $label }}</p>
+                        <p class="mt-1 text-xl font-bold tabular-nums {{ ($counts[$key] ?? 0) > 0 ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500' }}">{{ $num($counts[$key] ?? 0) }}</p>
+                    </a>
+                @endforeach
             </section>
 
             {{-- Filter --}}
@@ -194,6 +198,5 @@
                     @endif
                 @endif
             </section>
-        @endif
     </x-page-overlap>
 </x-asm-layout>

@@ -28,7 +28,7 @@
             @if ($message->attachments->isNotEmpty())
                 <ul class="mt-3 flex flex-wrap gap-2" aria-label="Lampiran">
                     @foreach ($message->attachments as $file)
-                        @php $url = route('master.messages.attachments', $file); @endphp
+                        @php $url = route($attachmentRoute ?? 'master.messages.attachments', $file); @endphp
                         <li class="min-w-0">
                             @if ($file->isImage())
                                 <button type="button"

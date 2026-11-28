@@ -14,7 +14,8 @@ use Illuminate\View\View;
  * persetujuan ASM di areanya.
  *
  * Proses setuju/tolak TIDAK di halaman ini. Tiap baris membuka halaman detail
- * yang sudah ada (Rekap Order, Report Konsinyasi), aksi tetap di sana.
+ * masing-masing (Rekap Order, Report Konsinyasi, Validasi Titip/Retur/Pembayaran Sales,
+ * Cuti Sales, Detail Absensi + verifikasi), aksi tetap di sana.
  *
  * Parameter ?from=approval dari halaman detail agar redirect setelah aksi
  * kembali ke sini (ditangani di masing-masing controller detail).
@@ -31,8 +32,8 @@ class ApprovalController extends Controller
         $areaIds = $scope->areaIds();
 
         $filters = $this->inbox->filters($request->query());
-        $counts = $this->inbox->countsByType($areaIds);
-        $items = $this->inbox->paginate($filters, $areaIds, route('asm.approval.index'))->withQueryString();
+        $counts = $this->inbox->countsByType($areaIds, $user);
+        $items = $this->inbox->paginate($filters, $areaIds, route('asm.approval.index'), $user)->withQueryString();
 
         // Opsi Sales untuk filter: Sales operasional milik ASM ini
         $salesOptions = \App\Models\User::query()

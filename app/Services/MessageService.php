@@ -35,7 +35,8 @@ class MessageService
     {
         $errors = array_filter([
             'created_by' => $by->isMaster() ? null : 'Hanya Master yang bisa memulai percakapan.',
-            'asm_id' => $asm->isAsm() && $asm->is_active && $asm->isApproved() && ! $asm->trashed() ? null : 'Penerima harus ASM yang aktif.',
+            // Penerima: ASM, atau Sales (dibalas lewat menu Pesan panel Sales).
+            'asm_id' => ($asm->isAsm() || $asm->isSales()) && $asm->is_active && $asm->isApproved() && ! $asm->trashed() ? null : 'Penerima harus ASM atau Sales yang aktif.',
             'category' => MessageCategory::tryFrom($category) ? null : 'Kategori tidak valid.',
             'subject' => trim($subject) === '' ? 'Subjek wajib diisi.' : (mb_strlen(trim($subject)) > 150 ? 'Subjek maksimal 150 karakter.' : null),
             'related_type' => $related && $this->related->aliasOf($related) === null ? 'Item terkait tidak diizinkan.' : null,

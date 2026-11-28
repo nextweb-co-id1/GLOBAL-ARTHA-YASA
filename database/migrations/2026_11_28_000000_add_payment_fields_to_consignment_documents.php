@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('consignment_documents', function (Blueprint $table) {
-            $table->unsignedBigInteger('payment_amount')->nullable()->after('loss_total')->comment('Nominal pembayaran (hanya untuk type=lapor)');
+            $table->unsignedBigInteger('payment_amount')->nullable()->after('total')->comment('Nominal pembayaran (hanya untuk type=lapor)');
             $table->date('paid_at')->nullable()->after('payment_amount')->comment('Tanggal pembayaran');
             $table->string('payment_proof_path')->nullable()->after('paid_at')->comment('Path bukti pembayaran');
             $table->text('payment_notes')->nullable()->after('payment_proof_path')->comment('Catatan pembayaran');

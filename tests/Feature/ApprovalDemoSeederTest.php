@@ -39,7 +39,7 @@ class ApprovalDemoSeederTest extends TestCase
         $this->assertSame(3, Product::where('approval_status', 'pending')->where('created_by', $logistik->id)->count());
         $this->assertSame(2, LeaveRequest::where('status', 'pending')->where('user_id', $asm->id)->count());
         $this->assertSame(
-            ['sales_account' => 3, 'product_sku' => 3, 'asm_leave' => 2, 'stock_input' => 0, 'stock_edit' => 0, 'outlet_change' => 0],
+            ['sales_account' => 3, 'product_sku' => 3, 'asm_leave' => 2, 'stock_input' => 0, 'stock_edit' => 0, 'outlet_change' => 0, 'product_change' => 0],
             app(ApprovalInboxService::class)->pendingCounts(),
         );
     }

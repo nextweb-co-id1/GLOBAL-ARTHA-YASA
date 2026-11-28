@@ -132,14 +132,14 @@ class AsmPanelTest extends TestCase
         $menu = PanelMenu::for('asm');
         // Halaman yang sudah ada: Dashboard, Akun Sales, Rotasi Area Sales, Mapping Task, Jadwal Area,
         // Kunjungan, Riwayat Tugas, Tagging Map, Order, Rekap Order, Kasir, Konsinyasi, Report Konsinyasi,
-        // Approval, Absensi (Profil Saya hanya di sheet).
+        // Approval, Absensi, Export Laporan Area, Komunikasi (Profil Saya hanya di sheet).
         $this->assertSame([
             ['Dashboard'],
             ['Akun Sales', 'Rotasi Area Sales', 'Mapping Task', 'Jadwal Area'],
             ['Kunjungan', 'Riwayat Tugas', 'Tagging Map'],
             ['Order', 'Rekap Order', 'Kasir', 'Konsinyasi', 'Report Konsinyasi'],
             ['Approval', 'Pengajuan'],
-            ['Absensi'],
+            ['Absensi', 'Export Laporan Area', 'Komunikasi'],
         ], array_map(fn ($g) => array_column($g['items'], 'label'), $menu->groups()));
         $this->assertSame([null, 'Penugasan', 'Kunjungan', 'Transaksi', 'Persetujuan', 'Lainnya'], array_column($menu->groups(), 'label'));
         $this->assertSame('asm.profile.edit', $menu->profileItem()['route']);
@@ -151,7 +151,7 @@ class AsmPanelTest extends TestCase
             'Kunjungan' => ['Riwayat Tugas', 'Tagging Map'],
             'Transaksi' => ['Order', 'Rekap Order', 'Kasir', 'Konsinyasi', 'Report Konsinyasi'],
             'Persetujuan' => ['Approval', 'Pengajuan'],
-            'Lainnya' => ['Absensi'],
+            'Lainnya' => ['Absensi', 'Export Laporan Area', 'Komunikasi'],
         ], collect($menu->sheetGroups())->mapWithKeys(fn ($g) => [$g['label'] => array_column($g['items'], 'label')])->all());
 
         $html = $this->page(route('asm.dashboard'))->getContent();
@@ -217,7 +217,7 @@ class AsmPanelTest extends TestCase
             'Kunjungan' => ['Riwayat Tugas', 'Tagging Map'],
             'Transaksi' => ['Order', 'Rekap Order', 'Kasir', 'Konsinyasi', 'Report Konsinyasi'],
             'Persetujuan' => ['Approval', 'Pengajuan'],
-            'Lainnya' => ['Absensi', 'Komunikasi'],
+            'Lainnya' => ['Absensi', 'Export Laporan Area', 'Komunikasi'],
         ], collect($menu->sheetGroups())->mapWithKeys(fn ($g) => [$g['label'] => array_column($g['items'], 'label')])->all());
 
         $html = $this->page(route('asm.dashboard'))->getContent();

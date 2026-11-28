@@ -136,7 +136,7 @@
                         @endif
                     </div>
                     <div>
-                        <dt class="{{ $dt }}">ASM</dt>
+                        <dt class="{{ $dt }}">{{ $thread->asm?->isSales() ? 'Sales' : 'ASM' }}</dt>
                         <dd class="{{ $dd }}">
                             @if ($asmUrl)
                                 <a href="{{ $asmUrl }}" class="{{ $link }}">{{ $asm->name }}</a>

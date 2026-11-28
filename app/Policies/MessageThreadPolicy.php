@@ -16,7 +16,8 @@ class MessageThreadPolicy
 {
     public function view(User $user, MessageThread $thread): bool
     {
-        return $user->isMaster() || ($user->isAsm() && (int) $thread->asm_id === (int) $user->id);
+        // Peserta (asm_id) bisa ASM atau Sales (menu Pesan Sales).
+        return $user->isMaster() || (($user->isAsm() || $user->isSales()) && (int) $thread->asm_id === (int) $user->id);
     }
 
     /** Membalas: peserta dan percakapan masih terbuka. */

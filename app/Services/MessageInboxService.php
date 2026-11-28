@@ -131,7 +131,7 @@ class MessageInboxService
     public function asmOptions(): Collection
     {
         return User::withTrashed()
-            ->where('role', User::ROLE_ASM)
+            ->whereIn('role', [User::ROLE_ASM, User::ROLE_SALES])
             ->where(fn (Builder $q) => $q
                 ->where(fn (Builder $o) => $o->where('is_active', true)->where('approval_status', User::APPROVAL_APPROVED)->whereNull('deleted_at'))
                 ->orWhereIn('id', MessageThread::query()->select('asm_id')))
@@ -146,12 +146,14 @@ class MessageInboxService
      */
     public function recipientOptions(): Collection
     {
+        // ASM dulu, lalu Sales (menu Pesan panel Sales). 'role' untuk label di form.
         return User::query()->operational()
-            ->where('role', User::ROLE_ASM)
+            ->whereIn('role', [User::ROLE_ASM, User::ROLE_SALES])
             ->with(['area:id,name', 'activeAreas:areas.id,areas.name'])
+            ->orderByRaw("CASE role WHEN 'asm' THEN 0 ELSE 1 END")
             ->orderBy('name')
-            ->get(['id', 'name', 'area_id'])
-            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'area' => self::areaOf($u)]);
+            ->get(['id', 'name', 'area_id', 'role'])
+            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'area' => self::areaOf($u), 'role' => $u->roleLabel()]);
     }
 
     /** Area ASM: area rotasi aktif, atau area akun. */
