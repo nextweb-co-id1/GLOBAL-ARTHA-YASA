@@ -3,6 +3,7 @@
     Mobile: panel dari bawah. Desktop: di tengah. Fokus dikunci (trap), Escape/overlay/Batal menutup.
     Butuh state Alpine induk: dialog, mode ('approve' | 'reject'), submitting, note, close(), trap().
     Butuh: $handler, $item, $detail (opsional 'approveConfirm': kalimat akibat persetujuan).
+    Opsional: $approvalWarning (ConfirmableApproval) -> peringatan + centang konfirmasi wajib.
 --}}
 @php
     $dialogBtn = 'inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 lg:h-10 dark:focus-visible:ring-offset-slate-900';
@@ -36,11 +37,23 @@
                     <p class="mt-2 break-words text-sm font-semibold text-slate-900 dark:text-slate-100" data-testid="approve-confirm">{{ $detail['approveConfirm'] }}</p>
                 @endif
                 <form method="POST" action="{{ route('master.approvals.approve', $params) }}" x-on:submit="submitting = true"
-                      class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                      x-data="{ confirmed: {{ filled($approvalWarning ?? null) ? 'false' : 'true' }} }">
                     @csrf
-                    <button type="button" data-dialog-cancel x-on:click="close()" class="{{ $dialogOutline }}" x-bind:disabled="submitting">Batal</button>
-                    <button type="submit" class="{{ $dialogApprove }}" x-bind:disabled="submitting"
-                            x-text="submitting ? 'Memproses...' : 'Ya, setujui'">Ya, setujui</button>
+                    @if (filled($approvalWarning ?? null))
+                        <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200" data-testid="approve-warning">
+                            <p class="break-words">{{ $approvalWarning }}</p>
+                            <label class="mt-2 flex min-h-[44px] cursor-pointer items-start gap-2 font-semibold sm:min-h-0">
+                                <input type="checkbox" name="confirm" value="1" x-model="confirmed" required
+                                       class="mt-0.5 size-4 rounded border-amber-400 text-emerald-700 focus:ring-emerald-600 dark:border-amber-700 dark:bg-slate-950">
+                                <span>Saya sudah memeriksa dan tetap ingin menerapkan perubahan ini.</span>
+                            </label>
+                        </div>
+                    @endif
+                    <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                        <button type="button" data-dialog-cancel x-on:click="close()" class="{{ $dialogOutline }}" x-bind:disabled="submitting">Batal</button>
+                        <button type="submit" class="{{ $dialogApprove }}" x-bind:disabled="submitting || ! confirmed"
+                                x-text="submitting ? 'Memproses...' : 'Ya, setujui'">Ya, setujui</button>
+                    </div>
                 </form>
             </div>
         </template>

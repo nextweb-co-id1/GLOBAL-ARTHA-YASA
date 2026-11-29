@@ -39,7 +39,7 @@ final class AsmScope
         // Satu sumber aturan rotasi: User::activeAreas() (rotasi yang berjalan hari ini, WIB).
         return $this->areas ??= $this->asm->activeAreas()
             ->orderBy('areas.name')
-            ->get(['areas.id', 'areas.name', 'areas.is_active'])
+            ->get()
             ->unique('id')
             ->values();
     }

@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Approvals\ApprovalAlreadyDecidedException;
+use App\Approvals\ApprovalConfirmationRequiredException;
 use App\Approvals\ApprovalItem;
 use App\Approvals\Contracts\ApprovalHandler;
+use App\Approvals\Contracts\ConfirmableApproval;
 use App\Models\ApprovalLog;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -297,12 +299,14 @@ class ApprovalInboxService
      * lalu audit log. Mengembalikan id pengajuan menunggu berikutnya (jenis sama) atau null.
      *
      * @param  'approved'|'rejected'  $action
+     * @param  bool  $confirmed  master sudah mencentang konfirmasi peringatan (ConfirmableApproval)
      *
      * @throws ApprovalAlreadyDecidedException
+     * @throws ApprovalConfirmationRequiredException peringatan handler belum dikonfirmasi
      * @throws \App\Approvals\ApprovalException keputusan ditolak handler (mis. data sudah dihapus)
      * @throws ModelNotFoundException
      */
-    public function decide(string $type, int|string $id, User $by, string $action, ?string $note = null): ?int
+    public function decide(string $type, int|string $id, User $by, string $action, ?string $note = null, bool $confirmed = false): ?int
     {
         $handler = $this->handler($type);
 
@@ -310,11 +314,16 @@ class ApprovalInboxService
             throw new InvalidArgumentException('Catatan penolakan wajib diisi (minimal 5 karakter).');
         }
 
-        DB::transaction(function () use ($handler, $type, $id, $by, $action, $note) {
+        DB::transaction(function () use ($handler, $type, $id, $by, $action, $note, $confirmed) {
             $model = $handler->query()->whereKey($id)->lockForUpdate()->firstOrFail();
 
             if (! $handler->isPending($model)) {
                 throw new ApprovalAlreadyDecidedException;
+            }
+
+            if ($action === ApprovalLog::APPROVED && ! $confirmed && $handler instanceof ConfirmableApproval
+                && ($warning = $handler->approvalWarning($model)) !== null) {
+                throw new ApprovalConfirmationRequiredException($warning);
             }
 
             $action === ApprovalLog::APPROVED

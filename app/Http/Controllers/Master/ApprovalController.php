@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Approvals\ApprovalException;
+use App\Approvals\Contracts\ConfirmableApproval;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Master\RejectApprovalRequest;
 use App\Models\ApprovalLog;
@@ -49,6 +50,9 @@ class ApprovalController extends Controller
             'subject' => $subject,
             'item' => $item = $handler->toItem($subject),
             'detail' => $handler->detailData($subject),
+            // Peringatan yang wajib dicentang sebelum menyetujui (mis. data outlet sudah berubah).
+            'approvalWarning' => $handler instanceof ConfirmableApproval && $handler->isPending($subject)
+                ? $handler->approvalWarning($subject) : null,
             'logs' => $this->inbox->logs($type, $subject),
             'messaging' => $this->messaging($type, $subject, $handler->submitterUser($subject), $handler->label(), $item->summary),
         ]);
@@ -98,7 +102,7 @@ class ApprovalController extends Controller
 
     public function approve(Request $request, string $type, string $id): RedirectResponse
     {
-        return $this->decide($request, $type, $id, ApprovalLog::APPROVED);
+        return $this->decide($request, $type, $id, ApprovalLog::APPROVED, confirmed: $request->boolean('confirm'));
     }
 
     public function reject(RejectApprovalRequest $request, string $type, string $id): RedirectResponse
@@ -106,12 +110,12 @@ class ApprovalController extends Controller
         return $this->decide($request, $type, $id, ApprovalLog::REJECTED, $request->validated('note'));
     }
 
-    private function decide(Request $request, string $type, string $id, string $action, ?string $note = null): RedirectResponse
+    private function decide(Request $request, string $type, string $id, string $action, ?string $note = null, bool $confirmed = false): RedirectResponse
     {
         $this->inbox->handler($type); // 404 bila jenis tidak dikenal
 
         try {
-            $next = $this->inbox->decide($type, $id, $request->user(), $action, $note);
+            $next = $this->inbox->decide($type, $id, $request->user(), $action, $note, $confirmed);
         } catch (ApprovalException $e) { // termasuk "sudah diputuskan sebelumnya"
             return redirect()->route('master.approvals.show', [$type, $id])->with('error', $e->getMessage());
         }

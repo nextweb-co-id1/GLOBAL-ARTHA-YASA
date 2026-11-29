@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Enums\RequestStatus;
+use App\Services\OutletChangeRequestService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -17,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class OutletChangeRequest extends Model
 {
+    use HasFactory;
     /** Label field yang bisa diajukan. */
     public const FIELD_LABELS = [
         'name' => 'Nama outlet',
@@ -38,7 +41,12 @@ class OutletChangeRequest extends Model
         'decided_at',
         'rejection_note',
         'applied_at',
+        'photo_path',
+        'cancelled_at',
     ];
+
+    /** Folder foto pengajuan di disk privat (lihat photoDisk()). */
+    public const PHOTO_DIR = 'outlet-change-requests';
 
     protected $attributes = [
         'status' => 'pending',
@@ -51,7 +59,22 @@ class OutletChangeRequest extends Model
             'status' => RequestStatus::class,
             'decided_at' => 'datetime',
             'applied_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Disk foto yang diajukan: privat (tidak bisa dibuka lewat URL publik). Foto baru
+     * disalin ke disk public (foto outlet) hanya saat pengajuan disetujui.
+     */
+    public static function photoDisk(): string
+    {
+        return 'local';
+    }
+
+    public function hasPhoto(): bool
+    {
+        return filled($this->photo_path);
     }
 
     public function outlet(): BelongsTo
@@ -97,6 +120,30 @@ class OutletChangeRequest extends Model
         $changes = $this->changeSet();
 
         return array_key_exists('latitude', $changes) || array_key_exists('longitude', $changes);
+    }
+
+    /**
+     * Field yang nilai outlet SEKARANG berbeda dari nilai lama saat diajukan
+     * (outlet diubah orang lain setelah pengajuan dibuat).
+     *
+     * @return list<string>
+     */
+    public function driftedFields(?Outlet $outlet): array
+    {
+        if (! $outlet) {
+            return [];
+        }
+
+        $drifted = [];
+        foreach ($this->changeSet() as $field => $change) {
+            $old = OutletChangeRequestService::normalize($field, $change['old'] ?? null);
+            $current = OutletChangeRequestService::normalize($field, $outlet->getAttribute($field));
+            if ($old !== $current) {
+                $drifted[] = $field;
+            }
+        }
+
+        return $drifted;
     }
 
     public static function fieldLabel(string $field): string

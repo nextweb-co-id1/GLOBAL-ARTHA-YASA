@@ -296,6 +296,7 @@ class User extends Authenticatable
         $today = AsmAreaRotation::today();
 
         return $this->belongsToMany(Area::class, 'asm_area_rotations', 'asm_id', 'area_id')
+            ->select(['areas.*'])
             ->whereDate('asm_area_rotations.start_date', '<=', $today)
             ->where(fn ($q) => $q->whereNull('asm_area_rotations.end_date')
                 ->orWhereDate('asm_area_rotations.end_date', '>=', $today))

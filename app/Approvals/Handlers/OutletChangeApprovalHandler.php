@@ -4,6 +4,7 @@ namespace App\Approvals\Handlers;
 
 use App\Approvals\ApprovalException;
 use App\Approvals\ApprovalItem;
+use App\Approvals\Contracts\ConfirmableApproval;
 use App\Enums\RequestStatus;
 use App\Models\Outlet;
 use App\Models\OutletChangeRequest;
@@ -12,14 +13,21 @@ use App\Services\OutletChangeRequestService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Perubahan data outlet dari ASM/Sales: disetujui -> nilai "new" diterapkan ke outlet
  * (hanya field yang diizinkan di config approvals.outlet_change_fields), applied_at diisi.
- * Koordinat berubah -> location_updated_by/at ikut diisi.
+ * Koordinat berubah -> location_updated_by/at ikut diisi. Foto baru (disk privat) disalin ke
+ * disk public sebagai foto outlet; foto lama dihapus setelah transaksi selesai.
+ * Data outlet berubah sejak diajukan -> master wajib mencentang konfirmasi (ConfirmableApproval).
  */
-class OutletChangeApprovalHandler extends BaseApprovalHandler
+class OutletChangeApprovalHandler extends BaseApprovalHandler implements ConfirmableApproval
 {
+    public const DRIFT_WARNING = 'Data outlet sudah berubah sejak diajukan. Nilai saat ini akan ditimpa oleh nilai yang diajukan.';
+
     public function key(): string
     {
         return 'outlet_change';
@@ -80,7 +88,7 @@ class OutletChangeApprovalHandler extends BaseApprovalHandler
     public function toItem(Model $model): ApprovalItem
     {
         $pending = $model->isPending();
-        $count = count($model->changeSet());
+        $count = count($model->changeSet()) + ($model->hasPhoto() ? 1 : 0);
 
         return new ApprovalItem(
             id: $model->id,
@@ -132,16 +140,16 @@ class OutletChangeApprovalHandler extends BaseApprovalHandler
         // Muat ulang outlet LENGKAP (eager load daftar hanya memilih beberapa kolom).
         $outlet = Outlet::withTrashed()->with('area:id,name')->find($model->outlet_id);
         $model->setRelation('outlet', $outlet);
+        $drifted = $model->driftedFields($outlet);
         $rows = [];
         foreach ($model->changeSet() as $field => $change) {
-            $current = $outlet ? OutletChangeRequestService::normalize($field, $outlet->getAttribute($field)) : null;
             $rows[] = [
                 'field' => $field,
                 'label' => OutletChangeRequest::fieldLabel($field),
-                'old' => $change['old'] ?? null,
-                'current' => $current,
-                'new' => $change['new'] ?? null,
-                'drifted' => $current !== ($change['old'] ?? null),
+                'old' => OutletChangeRequestService::normalize($field, $change['old'] ?? null),
+                'current' => $outlet ? OutletChangeRequestService::normalize($field, $outlet->getAttribute($field)) : null,
+                'new' => OutletChangeRequestService::normalize($field, $change['new'] ?? null),
+                'drifted' => in_array($field, $drifted, true),
             ];
         }
 
@@ -151,7 +159,21 @@ class OutletChangeApprovalHandler extends BaseApprovalHandler
             'new' => ['lat' => $value('latitude', 'new'), 'lng' => $value('longitude', 'new')],
         ] : null;
 
-        return ['rows' => $rows, 'location' => $location];
+        // Foto: lama = foto outlet saat ini (disk public), baru = foto diajukan (disk privat, lewat route).
+        $photo = $model->hasPhoto() ? [
+            'old' => $outlet?->photo_url,
+            'new' => route('outlet-change-requests.photo', $model),
+        ] : null;
+
+        return ['rows' => $rows, 'location' => $location, 'photo' => $photo];
+    }
+
+    /** @param  OutletChangeRequest  $model */
+    public function approvalWarning(Model $model): ?string
+    {
+        $outlet = Outlet::query()->whereKey($model->outlet_id)->lockForUpdate()->first();
+
+        return $model->driftedFields($outlet) !== [] ? self::DRIFT_WARNING : null;
     }
 
     /** @param  OutletChangeRequest  $model */
@@ -174,6 +196,14 @@ class OutletChangeApprovalHandler extends BaseApprovalHandler
             $values['location_updated_at'] = now();
         }
 
+        if ($model->hasPhoto()) {
+            $newPhoto = $values['photo_path'] = $this->publishPhoto($model);
+            $oldPhoto = $outlet->photo_path;
+            // Foto lama baru dihapus setelah commit; transaksi batal -> salinan foto baru dihapus.
+            DB::afterCommit(fn () => filled($oldPhoto) && Storage::disk('public')->delete($oldPhoto));
+            DB::afterRollBack(fn () => Storage::disk('public')->delete($newPhoto));
+        }
+
         $outlet->forceFill($values)->save();
 
         $model->forceFill([
@@ -183,6 +213,26 @@ class OutletChangeApprovalHandler extends BaseApprovalHandler
             'rejection_note' => null,
             'applied_at' => now(),
         ])->save();
+    }
+
+    /**
+     * Salin foto diajukan (disk privat) ke disk public sebagai foto outlet. File privat
+     * dibiarkan sebagai arsip pengajuan.
+     */
+    private function publishPhoto(OutletChangeRequest $model): string
+    {
+        $private = Storage::disk(OutletChangeRequest::photoDisk());
+        if (! $private->exists($model->photo_path)) {
+            throw new ApprovalException('Foto yang diajukan tidak ditemukan, perubahan tidak bisa diterapkan. Tolak pengajuan ini.');
+        }
+
+        $extension = strtolower(pathinfo($model->photo_path, PATHINFO_EXTENSION)) ?: 'jpg';
+        $path = Outlet::PHOTO_DIR.'/'.Str::random(40).'.'.$extension;
+        if (! Storage::disk('public')->put($path, $private->get($model->photo_path))) {
+            throw new ApprovalException('Foto baru gagal disimpan. Coba lagi.');
+        }
+
+        return $path;
     }
 
     /** @param  OutletChangeRequest  $model */

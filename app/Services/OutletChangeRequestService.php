@@ -6,7 +6,9 @@ use App\Enums\OutletType;
 use App\Models\Outlet;
 use App\Models\OutletChangeRequest;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -14,6 +16,7 @@ use Illuminate\Validation\ValidationException;
  * Outlet TIDAK berubah di sini: diterapkan saat Master menyetujui (OutletChangeApprovalHandler).
  *
  * Hanya field di config('approvals.outlet_change_fields') yang dihitung; field lain diabaikan.
+ * Foto baru (opsional) disimpan di disk privat; baru menjadi foto outlet saat disetujui.
  * Kesalahan dilempar sebagai ValidationException.
  */
 class OutletChangeRequestService
@@ -26,8 +29,9 @@ class OutletChangeRequestService
 
     /**
      * @param  array<string, mixed>  $data  nilai baru (boleh berisi field lain; diabaikan)
+     * @param  UploadedFile|null  $photo  foto tampak depan baru (sudah divalidasi sebagai gambar)
      */
-    public function submit(Outlet $outlet, array $data, ?string $reason, User $by): OutletChangeRequest
+    public function submit(Outlet $outlet, array $data, ?string $reason, User $by, ?UploadedFile $photo = null): OutletChangeRequest
     {
         if (! in_array($by->role, [User::ROLE_ASM, User::ROLE_SALES], true)) {
             throw ValidationException::withMessages(['submitted_by' => 'Hanya akun ASM atau Sales yang bisa mengajukan perubahan outlet.']);
@@ -39,11 +43,29 @@ class OutletChangeRequestService
         $this->validate($data);
         $changes = self::diff($outlet, $data);
 
-        if ($changes === []) {
+        if ($changes === [] && ! $photo) {
             throw ValidationException::withMessages(['changes' => 'Tidak ada data yang berubah.']);
         }
 
-        return DB::transaction(function () use ($outlet, $changes, $reason, $by) {
+        $disk = Storage::disk(OutletChangeRequest::photoDisk());
+        $photoPath = $photo?->store(OutletChangeRequest::PHOTO_DIR, OutletChangeRequest::photoDisk());
+        if ($photo && ! $photoPath) {
+            throw ValidationException::withMessages(['photo' => 'Foto gagal disimpan. Coba lagi.']);
+        }
+
+        try {
+            return $this->create($outlet, $changes, $reason, $by, $photoPath ?: null);
+        } catch (\Throwable $e) {
+            if ($photoPath) {
+                $disk->delete($photoPath); // pengajuan batal dibuat -> jangan tinggalkan file yatim
+            }
+            throw $e;
+        }
+    }
+
+    private function create(Outlet $outlet, array $changes, ?string $reason, User $by, ?string $photoPath): OutletChangeRequest
+    {
+        return DB::transaction(function () use ($outlet, $changes, $reason, $by, $photoPath) {
             $pending = OutletChangeRequest::query()->pending()
                 ->where('outlet_id', $outlet->id)
                 ->lockForUpdate()
@@ -56,6 +78,7 @@ class OutletChangeRequestService
                 'outlet_id' => $outlet->id,
                 'submitted_by' => $by->id,
                 'changes' => $changes,
+                'photo_path' => $photoPath,
                 'reason' => filled($reason) ? trim($reason) : null,
             ]);
         });

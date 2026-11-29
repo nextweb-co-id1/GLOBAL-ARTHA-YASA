@@ -22,6 +22,12 @@ class AttendanceTest extends TestCase
     {
         parent::setUp();
 
+        // Bekukan ke hari kerja (Rabu) agar test tidak bergantung pada hari dijalankan:
+        // di hari libur (mis. Minggu) semua status menjadi "libur".
+        $workday = \Carbon\Carbon::parse('2026-11-25 09:00:00', 'Asia/Jakarta');
+        \Carbon\Carbon::setTestNow($workday);
+        \Carbon\CarbonImmutable::setTestNow(\Carbon\CarbonImmutable::instance($workday));
+
         // ASM tidak punya area_id tetap, mereka punya rotasi area
         $this->asm = User::factory()->asm()->create();
         

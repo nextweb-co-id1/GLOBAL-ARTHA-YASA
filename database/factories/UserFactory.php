@@ -36,6 +36,12 @@ class UserFactory extends Factory
         ];
     }
 
+    /** Sales (sama dengan default definition; untuk keterbacaan test). */
+    public function sales(): static
+    {
+        return $this->state(fn () => ['role' => 'sales']);
+    }
+
     public function asm(): static
     {
         return $this->state(fn () => ['role' => 'asm', 'asm_id' => null]);
