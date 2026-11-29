@@ -180,6 +180,8 @@ Route::prefix('asm')
         Route::post('/pengajuan', [App\Http\Controllers\Asm\LeaveRequestController::class, 'store'])->name('pengajuan.store');
 
         // Pengajuan perubahan data outlet (harus sebelum {leave} agar tidak tertangkap)
+        Route::get('/pengajuan/outlet/search', [App\Http\Controllers\Asm\OutletChangeRequestController::class, 'search'])->name('pengajuan.outlet.search');
+        Route::get('/pengajuan/outlet/detail/{outlet}', [App\Http\Controllers\Asm\OutletChangeRequestController::class, 'detail'])->whereNumber('outlet')->name('pengajuan.outlet.detail');
         Route::get('/pengajuan/outlet/create', [App\Http\Controllers\Asm\OutletChangeRequestController::class, 'create'])->name('pengajuan.outlet.create');
         Route::post('/pengajuan/outlet', [App\Http\Controllers\Asm\OutletChangeRequestController::class, 'store'])->name('pengajuan.outlet.store');
         Route::get('/pengajuan/outlet/{changeRequest}', [App\Http\Controllers\Asm\OutletChangeRequestController::class, 'show'])->whereNumber('changeRequest')->name('pengajuan.outlet.show');

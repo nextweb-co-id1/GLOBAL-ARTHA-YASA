@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Asm;
 
 use App\Enums\LeaveStatus;
 use App\Enums\LeaveType;
+use App\Enums\RequestStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Asm\StoreLeaveRequestRequest;
 use App\Models\LeaveRequest;
@@ -122,13 +123,16 @@ class LeaveRequestController extends Controller
         
         // Hitung stats
         $currentYear = CarbonImmutable::now(self::TZ)->year;
+        // leave_requests memakai user_id; outlet_change_requests memakai submitted_by + RequestStatus.
+        $outletCount = fn (RequestStatus $status) => \App\Models\OutletChangeRequest::where('submitted_by', $user->id)
+            ->where('status', $status->value)->count();
         $stats = [
             'pending' => LeaveRequest::where('user_id', $user->id)->where('status', LeaveStatus::Pending)->count()
-                + \App\Models\OutletChangeRequest::where('user_id', $user->id)->where('status', 'pending')->count(),
+                + $outletCount(RequestStatus::Pending),
             'approved' => LeaveRequest::where('user_id', $user->id)->where('status', LeaveStatus::Approved)->count()
-                + \App\Models\OutletChangeRequest::where('user_id', $user->id)->where('status', 'approved')->count(),
+                + $outletCount(RequestStatus::Approved),
             'rejected' => LeaveRequest::where('user_id', $user->id)->where('status', LeaveStatus::Rejected)->count()
-                + \App\Models\OutletChangeRequest::where('user_id', $user->id)->where('status', 'rejected')->count(),
+                + $outletCount(RequestStatus::Rejected),
             'total_days' => $this->calculateApprovedDays($user->id, $currentYear),
         ];
         
@@ -137,7 +141,7 @@ class LeaveRequestController extends Controller
             ->get(['start_date'])
             ->pluck('start_date')
             ->map(fn ($date) => $date->year);
-        $outletYears = \App\Models\OutletChangeRequest::where('user_id', $user->id)
+        $outletYears = \App\Models\OutletChangeRequest::where('submitted_by', $user->id)
             ->get(['created_at'])
             ->pluck('created_at')
             ->map(fn ($date) => $date->year);

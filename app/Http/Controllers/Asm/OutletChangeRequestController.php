@@ -24,6 +24,76 @@ class OutletChangeRequestController extends Controller
     }
 
     /**
+     * API pencarian outlet untuk dropdown autocomplete (dalam scope ASM).
+     */
+    public function search(Request $request)
+    {
+        $user = $request->user();
+        $scope = AsmScope::for($user);
+
+        $q = trim($request->query('q', ''));
+
+        $query = Outlet::query()
+            ->whereIn('area_id', $scope->areaIds())
+            ->with('area:id,name')
+            ->orderBy('name');
+
+        if ($q !== '') {
+            $query->where(function ($query) use ($q) {
+                $query->where('name', 'like', "%{$q}%")
+                    ->orWhere('code', 'like', "%{$q}%")
+                    ->orWhere('owner_name', 'like', "%{$q}%")
+                    ->orWhere('address', 'like', "%{$q}%")
+                    ->orWhereHas('area', function ($query) use ($q) {
+                        $query->where('name', 'like', "%{$q}%");
+                    });
+            });
+        }
+
+        $outlets = $query->limit(10)->get();
+
+        return response()->json([
+            'outlets' => $outlets->map(fn ($outlet) => [
+                'id' => $outlet->id,
+                'name' => $outlet->name,
+                'code' => $outlet->code,
+                'area' => $outlet->area->name,
+                'address' => $outlet->address,
+                'owner_name' => $outlet->owner_name,
+            ]),
+        ]);
+    }
+
+    /**
+     * API untuk mendapatkan detail outlet by ID (dalam scope ASM).
+     */
+    public function detail(Request $request, Outlet $outlet)
+    {
+        $user = $request->user();
+        $scope = AsmScope::for($user);
+
+        // Pastikan outlet dalam scope ASM
+        abort_unless(in_array($outlet->area_id, $scope->areaIds()), 404);
+
+        $outlet->load('area:id,name');
+
+        return response()->json([
+            'outlet' => [
+                'id' => $outlet->id,
+                'name' => $outlet->name,
+                'code' => $outlet->code,
+                'area' => $outlet->area->name,
+                'owner_name' => $outlet->owner_name,
+                'phone' => $outlet->phone,
+                'type' => $outlet->type->value,
+                'address' => $outlet->address,
+                'latitude' => $outlet->latitude ? (string)$outlet->latitude : '',
+                'longitude' => $outlet->longitude ? (string)$outlet->longitude : '',
+            ],
+        ]);
+    }
+
+    /**
      * Form pengajuan perubahan outlet.
      */
     public function create(Request $request): View

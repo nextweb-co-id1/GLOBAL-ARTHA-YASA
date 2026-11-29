@@ -36,10 +36,12 @@ class OutletChangeRequestTest extends TestCase
         ]);
 
         // Buat rotasi area untuk ASM (agar activeAreas() return area)
+        // Gunakan tanggal yang pasti berjalan hari ini di WIB
+        $today = \Carbon\CarbonImmutable::now('Asia/Jakarta')->toDateString();
         \App\Models\AsmAreaRotation::create([
             'asm_id' => $this->asm->id,
             'area_id' => $this->area->id,
-            'start_date' => now()->subDays(7),
+            'start_date' => \Carbon\CarbonImmutable::parse($today)->subDays(7)->toDateString(),
             'end_date' => null,
         ]);
 
@@ -54,6 +56,170 @@ class OutletChangeRequestTest extends TestCase
             'longitude' => 106.8,
             'type' => 'toko',
         ]);
+    }
+
+    /** @test */
+    public function outlet_detail_returns_full_data_for_outlet_in_asm_area(): void
+    {
+        $response = $this->actingAs($this->asm)
+            ->get(route('asm.pengajuan.outlet.detail', $this->outlet));
+
+        $response->assertOk();
+        $data = $response->json();
+
+        $this->assertEquals($this->outlet->id, $data['outlet']['id']);
+        $this->assertEquals($this->outlet->name, $data['outlet']['name']);
+        $this->assertEquals($this->outlet->code, $data['outlet']['code']);
+        $this->assertEquals($this->area->name, $data['outlet']['area']);
+        $this->assertArrayHasKey('phone', $data['outlet']);
+        $this->assertArrayHasKey('type', $data['outlet']);
+        $this->assertArrayHasKey('address', $data['outlet']);
+    }
+
+    /** @test */
+    public function outlet_detail_returns_404_for_outlet_outside_asm_area(): void
+    {
+        $otherArea = Area::factory()->create(['name' => 'Area Lain']);
+        $otherOutlet = Outlet::factory()->create(['area_id' => $otherArea->id]);
+
+        $response = $this->actingAs($this->asm)
+            ->get(route('asm.pengajuan.outlet.detail', $otherOutlet));
+
+        $response->assertNotFound();
+    }
+
+    /** @test */
+    public function outlet_search_returns_outlets_in_asm_area_only(): void
+    {
+        // Buat outlet lain di area ASM
+        $outlet2 = Outlet::factory()->create([
+            'area_id' => $this->area->id,
+            'name' => 'Warung Mojokerto',
+            'code' => 'MJK001',
+        ]);
+
+        // Buat outlet di area lain
+        $otherArea = Area::factory()->create(['name' => 'Surabaya']);
+        $outletOtherArea = Outlet::factory()->create([
+            'area_id' => $otherArea->id,
+            'name' => 'Toko Surabaya',
+            'code' => 'SBY001',
+        ]);
+
+        $response = $this->actingAs($this->asm)
+            ->get(route('asm.pengajuan.outlet.search', ['q' => '']));
+
+        $response->assertOk();
+        $data = $response->json();
+
+        $this->assertCount(2, $data['outlets']);
+        $this->assertContains($this->outlet->id, array_column($data['outlets'], 'id'));
+        $this->assertContains($outlet2->id, array_column($data['outlets'], 'id'));
+        $this->assertNotContains($outletOtherArea->id, array_column($data['outlets'], 'id'));
+    }
+
+    /** @test */
+    public function outlet_search_filters_by_name(): void
+    {
+        Outlet::factory()->create([
+            'area_id' => $this->area->id,
+            'name' => 'Warung Mojokerto',
+        ]);
+
+        $response = $this->actingAs($this->asm)
+            ->get(route('asm.pengajuan.outlet.search', ['q' => 'mojokerto']));
+
+        $response->assertOk();
+        $data = $response->json();
+
+        $this->assertCount(1, $data['outlets']);
+        $this->assertEquals('Warung Mojokerto', $data['outlets'][0]['name']);
+    }
+
+    /** @test */
+    public function outlet_search_filters_by_area_name(): void
+    {
+        $response = $this->actingAs($this->asm)
+            ->get(route('asm.pengajuan.outlet.search', ['q' => 'Test']));
+
+        $response->assertOk();
+        $data = $response->json();
+
+        // Outlet ada di "Area Test"
+        $this->assertGreaterThanOrEqual(1, count($data['outlets']));
+        $this->assertContains($this->outlet->id, array_column($data['outlets'], 'id'));
+    }
+
+    /** @test */
+    public function outlet_search_filters_by_owner_name(): void
+    {
+        Outlet::factory()->create([
+            'area_id' => $this->area->id,
+            'name' => 'Toko Pak Budi',
+            'owner_name' => 'Budi Santoso',
+        ]);
+
+        $response = $this->actingAs($this->asm)
+            ->get(route('asm.pengajuan.outlet.search', ['q' => 'budi']));
+
+        $response->assertOk();
+        $data = $response->json();
+
+        $this->assertGreaterThanOrEqual(1, count($data['outlets']));
+        $found = collect($data['outlets'])->firstWhere('owner_name', 'Budi Santoso');
+        $this->assertNotNull($found);
+    }
+
+    /** @test */
+    public function outlet_search_filters_by_address(): void
+    {
+        $outlet = Outlet::factory()->create([
+            'area_id' => $this->area->id,
+            'name' => 'Toko Pusat',
+            'address' => 'Jl. Raya Mojokerto No. 123',
+        ]);
+
+        $response = $this->actingAs($this->asm)
+            ->get(route('asm.pengajuan.outlet.search', ['q' => 'raya']));
+
+        $response->assertOk();
+        $data = $response->json();
+
+        $this->assertGreaterThanOrEqual(1, count($data['outlets']));
+        $found = collect($data['outlets'])->firstWhere('id', $outlet->id);
+        $this->assertNotNull($found);
+    }
+
+    /** @test */
+    public function outlet_search_limits_to_10_results(): void
+    {
+        // Buat 15 outlet di area ASM
+        Outlet::factory()->count(15)->create([
+            'area_id' => $this->area->id,
+        ]);
+
+        $response = $this->actingAs($this->asm)
+            ->get(route('asm.pengajuan.outlet.search', ['q' => '']));
+
+        $response->assertOk();
+        $data = $response->json();
+
+        $this->assertCount(10, $data['outlets']);
+    }
+
+    /** @test */
+    public function outlet_search_returns_empty_when_no_active_rotation(): void
+    {
+        // Hapus rotasi aktif
+        \App\Models\AsmAreaRotation::query()->delete();
+
+        $response = $this->actingAs($this->asm)
+            ->get(route('asm.pengajuan.outlet.search', ['q' => '']));
+
+        $response->assertOk();
+        $data = $response->json();
+
+        $this->assertCount(0, $data['outlets']);
     }
 
     /** @test */
@@ -524,6 +690,31 @@ class OutletChangeRequestTest extends TestCase
         // opsi filter kategori, jadi yang diuji adalah item pengajuannya, bukan kata itu.)
         $response->assertDontSee($leaveUrl, false);
         $response->assertDontSee('Cuti liburan');
+    }
+
+    public function test_pengajuan_stats_and_years_count_outlet_requests_of_submitter(): void
+    {
+        $make = fn (RequestStatus $status, ?User $by = null) => OutletChangeRequest::factory()->create([
+            'outlet_id' => $this->outlet->id,
+            'submitted_by' => ($by ?? $this->asm)->id,
+            'status' => $status,
+            'changes' => ['name' => ['old' => 'Toko Original', 'new' => 'Toko Baru']],
+        ]);
+        $make(RequestStatus::Pending);
+        $make(RequestStatus::Approved);
+        $make(RequestStatus::Approved);
+        $make(RequestStatus::Rejected);
+        $make(RequestStatus::Cancelled);
+        $make(RequestStatus::Pending, User::factory()->asm()->create()); // milik ASM lain: tidak dihitung
+
+        $response = $this->actingAs($this->asm)->get(route('asm.pengajuan.index'))->assertOk();
+
+        $stats = $response->viewData('stats');
+        $this->assertSame(1, $stats['pending']);
+        $this->assertSame(2, $stats['approved']);
+        $this->assertSame(1, $stats['rejected']);
+        $this->assertContains(now()->year, $response->viewData('years')->all());
+        $this->assertCount(5, $response->viewData('items'));
     }
 
     // ---------------------------------------------------------------------
