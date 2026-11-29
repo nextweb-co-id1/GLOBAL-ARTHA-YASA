@@ -105,7 +105,8 @@
                   const r = el.getBoundingClientRect();
                   const sidebar = this.$refs.sidebar?.getBoundingClientRect();
                   if (! sidebar) return;
-                  this.tip = { show: true, text: el.getAttribute('aria-label'), x: sidebar.right + 8, y: r.top + r.height / 2 };
+                  {{-- data-tip (opsional) bila teks tooltip lebih pendek dari aria-label, mis. nama di footer profil. --}}
+                  this.tip = { show: true, text: el.dataset.tip || el.getAttribute('aria-label'), x: sidebar.right + 8, y: r.top + r.height / 2 };
               },
               hideTip() { this.tip.show = false; },
               onShortcut(event) {
@@ -202,8 +203,9 @@
 
             {{-- Menu: satu-satunya bagian yang scroll. Scrollbar tipis, tampil saat hover (.sidebar-scroll
                  di app.css). scrollbar-gutter stable memakan 6px di kanan, jadi pr 9px (bukan 15px) supaya
-                 lebar item tetap sama. Kiri 16px: ikon selalu di tengah 72px saat diciutkan. --}}
-            <nav class="sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-4 pl-4 pr-[9px] lg:[.sidebar-collapsed_&]:py-3" aria-label="Navigasi master" x-on:scroll="hideTip()">
+                 lebar item tetap sama. Kiri 16px: ikon selalu di tengah 72px saat diciutkan.
+                 pb-6: item terakhir punya jarak dari garis footer saat di-scroll sampai bawah. --}}
+            <nav class="sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-6 pl-4 pr-[9px] pt-4 lg:[.sidebar-collapsed_&]:pt-3" aria-label="Navigasi master" x-on:scroll="hideTip()">
                 @foreach ($menuGroups as $group)
                     @if ($group['label'])
                         {{-- Label grup; saat diciutkan diganti garis pemisah tipis dengan jarak 8px di atas & bawah
@@ -265,15 +267,8 @@
                 @endforeach
             </nav>
 
-            {{-- Footer: tombol keluar (saat diciutkan hanya ikon, 40x40). Membuka konfirmasi <x-logout-modal>. --}}
-            <div class="shrink-0 border-t border-slate-200 py-4 pl-4 pr-[15px] dark:border-slate-800">
-                    <button type="button" aria-label="Keluar" aria-haspopup="dialog" {!! $tooltip !!}
-                            x-on:click="hideTip(); $dispatch('open-logout-modal', { trigger: $el })"
-                            class="flex h-10 w-full items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-sm font-medium text-red-700 transition-colors hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950 dark:focus-visible:ring-red-400 dark:focus-visible:ring-offset-slate-900">
-                        <x-icon name="arrow-left-on-rectangle" />
-                        <span class="ml-2 max-w-[6rem] overflow-hidden whitespace-nowrap transition-[max-width,margin,opacity] duration-200 ease-out motion-reduce:transition-none lg:[.sidebar-collapsed_&]:ml-0 lg:[.sidebar-collapsed_&]:max-w-0 lg:[.sidebar-collapsed_&]:opacity-0">Keluar</span>
-                    </button>
-            </div>
+            {{-- Footer (tetap di bawah, tidak ikut scroll): profil + Keluar. Satu partial untuk semua panel. --}}
+            @include('layouts.partials.panel-sidebar-footer')
         </aside>
 
         {{-- Tooltip menu (sidebar diciutkan). Di luar sidebar + position fixed, jadi tidak terpotong. --}}
@@ -333,24 +328,11 @@
                     <span class="font-semibold tabular-nums text-slate-900 dark:text-slate-100" x-text="time">{{ now('Asia/Jakarta')->format('H.i.s') }}</span>
                     <span class="font-semibold text-slate-700 dark:text-slate-300" title="Waktu Indonesia Barat (Asia/Jakarta, UTC+7)">WIB</span>
                 </p>
-                <x-theme-toggle class="shrink-0" />
-
-                {{-- Profil: 44px di mobile, 40px di desktop (sama dengan tombol tema) --}}
-                @php $onProfile = request()->routeIs($panel['profileActive']); @endphp
-                <a href="{{ route($panel['profileRoute']) }}"
-                   aria-label="Profil saya" title="Profil saya"
-                   @if ($onProfile) aria-current="page" @endif
-                   @class([
-                       'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-white shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 lg:h-10 lg:w-10 dark:bg-slate-900 dark:shadow-none dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900',
-                       'border-blue-800 text-blue-800 dark:border-blue-400 dark:text-blue-400' => $onProfile,
-                       'border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white' => ! $onProfile,
-                   ])>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
-                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="h-5 w-5">
-                        <circle cx="12" cy="8" r="4" />
-                        <path d="M4 20c0-3.6 3.6-6 8-6s8 2.4 8 6" />
-                    </svg>
-                </a>
+                {{-- Tombol ikon polos (tanpa border/bayangan): tema & menu profil (dropdown, bukan link). --}}
+                <div class="flex shrink-0 items-center gap-1 -mr-1.5 lg:-mr-2">
+                    <x-theme-toggle variant="ghost" class="shrink-0" />
+                    <x-profile-menu :profile-route="$panel['profileRoute']" :profile-active="$panel['profileActive']" />
+                </div>
             </header>
 
             {{-- Padding bawah:

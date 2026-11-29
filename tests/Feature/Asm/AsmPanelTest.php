@@ -454,4 +454,69 @@ class AsmPanelTest extends TestCase
         $this->actingAs($this->asm)->post(route('asm.profile.logout-others'), ['password' => 'RahasiaBaru123'])
             ->assertRedirect(route('asm.profile.edit'))->assertSessionHas('success', 'Sesi di perangkat lain sudah dikeluarkan.');
     }
+
+    public function test_topbar_profile_is_dropdown_button_not_link(): void
+    {
+        $html = $this->page(route('asm.dashboard'))->getContent();
+        preg_match('~<header\b.*?</header>~s', $html, $header);
+        $this->assertNotEmpty($header);
+        $header = $header[0];
+
+        // Tombol (bukan link) dengan atribut menu-button; tema varian ghost (tanpa border/bayangan).
+        $this->assertMatchesRegularExpression('~<button type="button" x-ref="button"\s+aria-label="Menu profil"[^>]*aria-haspopup="menu" aria-controls="profile-menu-list" aria-expanded="false"~s', $header);
+        $this->assertStringNotContainsString('<a href="'.route('asm.profile.edit').'" aria-label', $header);
+        preg_match('~<button[^>]*x-data="themeToggle"[^>]*>~s', $header, $theme);
+        $this->assertDoesNotMatchRegularExpression('~\b(border|shadow-sm)\b~', $theme[0]);
+
+        // Isi dropdown: inisial, nama, jabatan; Profil Saya (route ASM); Keluar membuka logout modal.
+        $this->assertStringContainsString('role="menu"', $header);
+        $this->assertSeeInOrder(['>A</span>', 'Asmara Putri', 'Area Sales Manager', 'Profil Saya', 'Keluar'], $header);
+        $this->assertStringContainsString('href="'.route('asm.profile.edit').'" role="menuitem"', $header);
+        $this->assertStringContainsString("\$dispatch('open-logout-modal', { trigger: \$refs.button })", $header);
+        // Tertutup lewat klik di luar, Esc, dan saat pindah halaman (pageshow).
+        foreach (['x-on:click.outside="close(false)"', 'x-on:keydown.escape.stop="close()"', 'x-on:pageshow.window="open = false"'] as $attr) {
+            $this->assertStringContainsString($attr, $header);
+        }
+    }
+
+    private function assertSeeInOrder(array $needles, string $haystack): void
+    {
+        $pos = 0;
+        foreach ($needles as $needle) {
+            $found = strpos($haystack, $needle, $pos);
+            $this->assertNotFalse($found, "Tidak ditemukan (berurutan): {$needle}");
+            $pos = $found + strlen($needle);
+        }
+    }
+
+    public function test_sidebar_footer_profile_and_logout_align_with_menu(): void
+    {
+        $html = $this->page(route('asm.dashboard'))->getContent();
+        preg_match('~<aside id="master-sidebar".*?</aside>~s', $html, $aside);
+        preg_match('~<div[^>]*data-testid="sidebar-footer"[^>]*>.*?</button>\s*</div>~s', $aside[0], $footer);
+        $this->assertNotEmpty($footer, 'Footer sidebar tidak ditemukan.');
+        $footer = $footer[0];
+
+        // Footer di luar <nav> (tidak ikut scroll), setelah menu; pemisah sama dengan garis grup menu.
+        $this->assertGreaterThan(strpos($aside[0], '</nav>'), strpos($aside[0], 'data-testid="sidebar-footer"'));
+        $this->assertStringContainsString('shrink-0 space-y-1 border-t border-slate-200', $footer);
+        $this->assertStringContainsString('dark:border-slate-800', $footer);
+
+        // Profil: link ke Profil, avatar inisial, nama + jabatan; tooltip nama saat diciutkan.
+        $this->assertStringContainsString('href="'.route('asm.profile.edit').'"', $footer);
+        $this->assertStringContainsString('aria-label="Profil: Asmara Putri (Area Sales Manager)"', $footer);
+        $this->assertStringContainsString('data-tip="Asmara Putri"', $footer);
+        $this->assertMatchesRegularExpression('~rounded-full[^"]*"[^>]*>A</span>~', $footer);
+        $this->assertStringContainsString('Area Sales Manager', $footer);
+
+        // Keluar: membuka modal; tanpa kotak/border; lebar 40px saat diciutkan seperti item menu.
+        $this->assertMatchesRegularExpression('~<button type="button" aria-label="Keluar"[^>]*\$dispatch\(\'open-logout-modal\', \{ trigger: \$el \}\)~s', $footer);
+        $this->assertSame(2, substr_count($footer, 'lg:[.sidebar-collapsed_&]:w-10'));
+        $this->assertStringNotContainsString(' border border-', $footer);
+        $this->assertSame(2, substr_count($footer, 'x-on:mouseenter="showTip($el)"'));
+        // Tooltip memakai data-tip bila ada.
+        $this->assertStringContainsString('el.dataset.tip || el.getAttribute(\'aria-label\')', $html);
+        // Menu punya jarak bawah supaya item terakhir tidak menempel/terpotong oleh footer.
+        $this->assertMatchesRegularExpression('~<nav class="[^"]*\bpb-6\b[^"]*"[^>]*aria-label="Navigasi master"~', $html);
+    }
 }

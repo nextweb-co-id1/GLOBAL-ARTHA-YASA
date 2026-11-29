@@ -6,7 +6,15 @@
     benar sejak awal halaman dimuat. Label aksesibilitas diatur oleh komponen Alpine
     `themeToggle` (resources/js/theme.js).
     Atribut tambahan (mis. class) dipasang ke pembungkus, ukuran tombol tetap 40x40px.
+    variant: "outline" (default; halaman login & navigasi Sales/Logistik) | "ghost" (topbar panel:
+    ikon polos tanpa border/bayangan, latar bulat tipis saat hover/focus, ring saat focus-visible).
 --}}
+@props(['variant' => 'outline'])
+@php
+    $buttonClass = $variant === 'ghost'
+        ? 'relative inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white dark:focus-visible:bg-slate-800 dark:focus-visible:ring-blue-500'
+        : 'relative inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:shadow-none dark:hover:bg-slate-800 dark:hover:text-white dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900';
+@endphp
 <div {{ $attributes }}>
     <button type="button"
             x-data="themeToggle"
@@ -15,7 +23,7 @@
             x-bind:title="label"
             aria-label="Ganti tema tampilan"
             title="Ganti tema tampilan"
-            class="relative inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:shadow-none dark:hover:bg-slate-800 dark:hover:text-white dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900">
+            class="{{ $buttonClass }}">
         {{-- Bulan: tampil di mode terang --}}
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"

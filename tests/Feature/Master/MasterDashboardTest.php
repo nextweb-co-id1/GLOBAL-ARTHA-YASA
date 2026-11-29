@@ -104,7 +104,8 @@ class MasterDashboardTest extends TestCase
             'Dashboard', 'Approval', 'Pengguna &amp; Wilayah', 'Pengguna', 'Absensi Pengguna', 'Area', 'Outlet', 'Tagging Map',
             'Penugasan', 'Rotasi Area ASM', 'Daily Task per Area', 'Produk', 'Laporan Logistik', 'Komunikasi', 'Message Box', 'Akun', 'Profil Saya',
             'aria-label="Keluar"', "\$dispatch('open-logout-modal'", 'Keluar',
-            'Dashboard', 'x-data="themeToggle"', 'href="'.route('master.profile.edit').'"', 'aria-label="Profil saya"',
+            'Dashboard', 'x-data="themeToggle"', 'aria-label="Menu profil"', 'aria-haspopup="menu"',
+            'role="menu"', 'href="'.route('master.profile.edit').'" role="menuitem"', 'Profil Saya', 'Keluar',
         ], false);
 
         foreach (['Dashboard', 'Approval', 'Pengguna', 'Absensi Pengguna', 'Area', 'Outlet', 'Tagging Map', 'Rotasi Area ASM', 'Daily Task per Area', 'Produk', 'Laporan Logistik', 'Message Box', 'Profil Saya', 'Keluar'] as $label) {
@@ -117,12 +118,25 @@ class MasterDashboardTest extends TestCase
         $response->assertDontSee('setCollapsed(! collapsed)', false);
         $response->assertDontSee('rounded-full border border-slate-200 bg-white text-slate-600', false);
         // Top bar tidak menampilkan username (username hanya di sheet "Lainnya" mobile).
-        preg_match('~<header.*?</header>~s', $response->getContent(), $header);
+        preg_match('~<header\b.*?</header>~s', $response->getContent(), $header);
         $this->assertStringNotContainsString('@master', $header[0] ?? '');
 
-        preg_match('/<a[^>]*aria-label="Profil saya"[^>]*>/s', $response->getContent(), $profileLink);
-        $this->assertNotEmpty($profileLink);
-        $this->assertStringNotContainsString('aria-current', $profileLink[0]);
+        // Profil di top bar: tombol (bukan link) yang membuka dropdown; tombol tema & profil tanpa border/bayangan.
+        preg_match('~<button[^>]*aria-label="Menu profil"[^>]*>~s', $header[0], $profileButton);
+        $this->assertNotEmpty($profileButton);
+        $this->assertStringContainsString('aria-expanded="false"', $profileButton[0]);
+        $this->assertStringContainsString('aria-controls="profile-menu-list"', $profileButton[0]);
+        $this->assertStringNotContainsString('<a href="'.route('master.profile.edit').'" aria-label', $header[0]);
+        preg_match('~<button[^>]*x-data="themeToggle"[^>]*>~s', $header[0], $themeButton);
+        foreach ([$profileButton[0], $themeButton[0]] as $button) {
+            $this->assertDoesNotMatchRegularExpression('~\b(border|shadow-sm|ring-offset-2)\b~', $button);
+        }
+        // Dropdown: identitas + "Profil Saya" (tidak aria-current di dashboard) + "Keluar" ke logout modal.
+        preg_match('~<div[^>]*id="profile-menu-list".*?</button>\s*</div>\s*</div>~s', $header[0], $menu);
+        $this->assertNotEmpty($menu);
+        $this->assertStringContainsString('Master', $menu[0]);
+        $this->assertMatchesRegularExpression('~<a href="'.preg_quote(route('master.profile.edit'), '~').'" role="menuitem" tabindex="-1"\s+class=~', $menu[0]);
+        $this->assertStringContainsString("\$dispatch('open-logout-modal', { trigger: \$refs.button })", $menu[0]);
         $response->assertSee(CarbonImmutable::now(self::TZ)->locale('id')->isoFormat('dddd, D MMMM YYYY'));
 
         // Isi baru.
