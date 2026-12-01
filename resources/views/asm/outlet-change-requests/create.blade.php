@@ -307,14 +307,7 @@
                 detailUrl: @json(route('asm.pengajuan.outlet.detail', ['outlet' => ':id'])),
                 searchTimeout: null,
                 
-                init() {
-                    console.log('Alpine component initialized');
-                    console.log('Search URL:', this.searchUrl);
-                },
-                
                 async searchOutlets() {
-                    console.log('searchOutlets called, query:', this.searchQuery);
-                    
                     // Clear previous timeout
                     if (this.searchTimeout) {
                         clearTimeout(this.searchTimeout);
@@ -325,18 +318,12 @@
                         if (!this.selectedOutlet) {
                             this.searching = true;
                             this.noResults = false;
-                            
-                            console.log('Fetching outlets...');
-                            
+
                             try {
                                 const url = this.searchUrl + '?q=' + encodeURIComponent(this.searchQuery);
-                                console.log('Fetch URL:', url);
-                                
                                 const response = await fetch(url);
                                 const data = await response.json();
-                                
-                                console.log('Results:', data.outlets);
-                                
+
                                 this.searchResults = data.outlets;
                                 this.noResults = this.searchResults.length === 0;
                                 this.focusedIndex = -1;
