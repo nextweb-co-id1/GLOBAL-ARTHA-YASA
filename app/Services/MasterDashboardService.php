@@ -359,6 +359,61 @@ class MasterDashboardService
         return (int) self::ordersInPeriod($from, $to, $areaIds)->sum('o.total');
     }
 
+    /** Periode lebih panjang dari ini digambar per bulan, bukan per hari (batang tetap terbaca). */
+    public const TREND_MAX_DAILY_BARS = 62;
+
+    /**
+     * Grafik omzet (order terverifikasi, sama dengan Total Omzet) per hari di periode, atau per
+     * bulan bila periode > TREND_MAX_DAILY_BARS hari. Hari/bulan tanpa order tetap muncul (0),
+     * jadi sumbu waktu tidak bolong. Satu query agregat; pengelompokan bulan di PHP supaya
+     * sama di MySQL & SQLite (test).
+     *
+     * @return array{bucket: string, max: int, total: int, rows: list<array{key: string, label: string, title: string, omzet: int, percent: float}>}
+     */
+    public function omzetTrend(Carbon $from, Carbon $to, int|array|null $areas = null): array
+    {
+        $areaIds = self::normalizeAreas($areas);
+        $from = CarbonImmutable::parse($from->toDateString(), self::TIMEZONE);
+        $to = CarbonImmutable::parse($to->toDateString(), self::TIMEZONE);
+        $monthly = $from->diffInDays($to) + 1 > self::TREND_MAX_DAILY_BARS;
+
+        $perDay = self::ordersInPeriod($from, $to, $areaIds)
+            ->selectRaw('o.order_date AS day, COALESCE(SUM(o.total), 0) AS omzet')
+            ->groupBy('o.order_date')
+            ->pluck('omzet', 'day');
+
+        $buckets = [];
+        $cursor = $monthly ? $from->startOfMonth() : $from;
+        while ($cursor->lte($to)) {
+            $key = $cursor->format($monthly ? 'Y-m' : 'Y-m-d');
+            $buckets[$key] = [
+                'key' => $key,
+                'label' => $cursor->locale('id')->isoFormat($monthly ? 'MMM YY' : 'D MMM'),
+                'title' => $cursor->locale('id')->isoFormat($monthly ? 'MMMM YYYY' : 'dddd, D MMMM YYYY'),
+                'omzet' => 0,
+            ];
+            $cursor = $monthly ? $cursor->addMonth() : $cursor->addDay();
+        }
+
+        foreach ($perDay as $day => $omzet) {
+            $key = substr((string) $day, 0, $monthly ? 7 : 10);
+            if (isset($buckets[$key])) {
+                $buckets[$key]['omzet'] += (int) $omzet;
+            }
+        }
+
+        $max = $buckets === [] ? 0 : max(array_column($buckets, 'omzet'));
+
+        return [
+            'bucket' => $monthly ? 'bulan' : 'hari',
+            'max' => $max,
+            'total' => array_sum(array_column($buckets, 'omzet')),
+            'rows' => array_values(array_map(fn (array $b) => $b + [
+                'percent' => $max > 0 ? round($b['omzet'] / $max * 100, 1) : 0.0,
+            ], $buckets)),
+        ];
+    }
+
     /**
      * Perubahan terhadap periode sebelumnya: "+12% dari periode sebelumnya" (emerald bila naik,
      * red bila turun). Tanpa pembanding (sebelumnya 0) -> percent null, teks slate.
