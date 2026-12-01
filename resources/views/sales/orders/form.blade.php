@@ -117,7 +117,7 @@
                                             <span class="text-slate-500 dark:text-slate-400" x-text="p.sku"></span>
                                             <span class="text-slate-500 dark:text-slate-400" x-text="p.unit"></span>
                                             <span class="font-semibold tabular-nums text-slate-700 dark:text-slate-300" x-text="rupiah(p.price)"></span>
-                                            <span class="font-medium tabular-nums" x-bind:class="p.stock < 1 ? 'text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'" x-text="'Stok: ' + p.stock"></span>
+                                            <span class="font-medium tabular-nums" x-bind:class="p.stock < 1 ? 'text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'" x-text="'Stok: ' + $angka(p.stock)"></span>
                                         </span>
                                     </label>
                                 </div>
@@ -125,8 +125,8 @@
                                 <div x-show="isSelected(p)" x-cloak class="mt-2 flex flex-wrap items-center justify-between gap-3 pl-8">
                                     <div class="flex items-center gap-2" role="group" x-bind:aria-label="'Jumlah ' + p.name">
                                         <button type="button" class="{{ $btnStep }}" x-on:click="step(p, -1)" x-bind:disabled="selected[p.id] <= 1" x-bind:aria-label="'Kurangi ' + p.name">−</button>
-                                        <input type="number" inputmode="numeric" min="1" x-bind:max="p.stock" x-bind:value="selected[p.id]"
-                                               x-on:change="setQty(p, $event.target.value); $event.target.value = selected[p.id]"
+                                        <input type="text" inputmode="numeric" data-angka x-bind:value="$angka(selected[p.id])"
+                                               x-on:change="setQty(p, $event.target.value); $event.target.value = $angka(selected[p.id])"
                                                x-bind:aria-label="'Jumlah ' + p.name"
                                                class="h-11 w-20 rounded-md border-slate-300 bg-white text-center text-base tabular-nums text-slate-900 shadow-sm focus:border-blue-700 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500">
                                         <button type="button" class="{{ $btnStep }}" x-on:click="step(p, 1)" x-bind:disabled="selected[p.id] >= p.stock" x-bind:aria-label="'Tambah ' + p.name">+</button>
@@ -153,7 +153,7 @@
 
             <section aria-label="Ringkasan order" class="{{ $card }} sticky bottom-[calc(88px+env(safe-area-inset-bottom))] z-20 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 lg:bottom-4">
                 <p class="text-sm text-slate-700 dark:text-slate-300" aria-live="polite">
-                    <span class="tabular-nums" x-text="count + ' produk · ' + totalQty + ' unit · '">0 produk · 0 unit · </span>
+                    <span class="tabular-nums" x-text="count + ' produk · ' + $angka(totalQty) + ' unit · '">0 produk · 0 unit · </span>
                     <span class="font-bold tabular-nums text-slate-900 dark:text-slate-100" x-text="'Total ' + rupiah(total)">Total Rp 0</span>
                 </p>
                 <button type="submit" class="{{ $btnPrimary }}" x-bind:disabled="! count || submitting">

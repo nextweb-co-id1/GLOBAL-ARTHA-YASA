@@ -116,7 +116,7 @@
                         </div>
                         <div>
                             <label for="amount" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Nominal <span class="text-red-600">*</span></label>
-                            <input type="number" name="amount" id="amount" value="{{ old('amount') }}" min="1" max="{{ $remaining }}" required placeholder="Maks {{ Order::rupiah($remaining) }}" class="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 @error('amount') border-red-500 @enderror">
+                            <input type="text" inputmode="numeric" data-angka name="amount" id="amount" value="{{ old('amount') }}" data-min="1" data-max="{{ $remaining }}" required placeholder="Maks {{ Order::rupiah($remaining) }}" class="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 @error('amount') border-red-500 @enderror">
                             @error('amount')
                                 <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
                             @enderror

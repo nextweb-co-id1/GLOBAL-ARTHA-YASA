@@ -306,6 +306,82 @@ class EmployeeDataTest extends TestCase
         $response->assertSessionHasErrors('bni_account_number');
     }
 
+    // =========================================================================
+    // Rekening: semua bank & e-wallet
+    // =========================================================================
+
+    public function test_old_form_without_provider_is_saved_as_bni(): void
+    {
+        $this->actingAs($this->master)->post('/master/users', $this->validPayload())->assertSessionHasNoErrors();
+
+        $user = User::where('username', 'sales.budi')->firstOrFail();
+        $this->assertSame('bni', $user->payment_provider);
+        $this->assertSame('BNI', $user->payment_provider_label);
+    }
+
+    public function test_account_number_rules_follow_selected_bank_or_ewallet(): void
+    {
+        $post = fn (array $o) => $this->actingAs($this->master)->post('/master/users', $this->validPayload($o));
+
+        // BCA 10 digit, BRI 15 digit, Mandiri 13 digit.
+        $post(['payment_provider' => 'bca', 'bni_account_number' => '123456789'])->assertSessionHasErrors('bni_account_number');
+        $post(['payment_provider' => 'bri', 'bni_account_number' => '1234567890'])->assertSessionHasErrors('bni_account_number');
+        $post(['payment_provider' => 'mandiri', 'bni_account_number' => '1234567890123'])->assertSessionHasNoErrors();
+        $this->assertSame('Bank Mandiri', User::where('username', 'sales.budi')->first()->payment_provider_label);
+
+        // E-wallet = nomor HP.
+        $post(['username' => 'asm.dana', 'email' => 'dana@example.com', 'nik' => '3516012345670009', 'payment_provider' => 'dana', 'bni_account_number' => '12345'])
+            ->assertSessionHasErrors('bni_account_number');
+        $post(['username' => 'asm.dana', 'email' => 'dana@example.com', 'nik' => '3516012345670009', 'payment_provider' => 'gopay', 'bni_account_number' => '0812-3456-7890', 'account_holder_name' => 'Budi S'])
+            ->assertSessionHasNoErrors();
+        $gopay = User::where('username', 'asm.dana')->firstOrFail();
+        $this->assertSame('GoPay', $gopay->payment_provider_label);
+        $this->assertSame('081234567890', $gopay->bni_account_number);
+        $this->assertSame('Budi S', $gopay->account_holder_name);
+
+        // Kode tidak dikenal / nomor tanpa jenis.
+        $post(['payment_provider' => 'bank_palsu'])->assertSessionHasErrors('payment_provider');
+        $post(['payment_provider' => '', 'bni_account_number' => '1234567890'])->assertSessionHasErrors('payment_provider');
+    }
+
+    public function test_other_provider_requires_its_name(): void
+    {
+        $post = fn (array $o) => $this->actingAs($this->master)->post('/master/users', $this->validPayload($o));
+
+        $post(['payment_provider' => 'lainnya', 'bni_account_number' => 'FLIP12345'])->assertSessionHasErrors('payment_provider_other');
+        $post(['payment_provider' => 'lainnya', 'payment_provider_other' => 'BPR Sejahtera', 'bni_account_number' => 'FLIP12345'])->assertSessionHasNoErrors();
+
+        $user = User::where('username', 'sales.budi')->firstOrFail();
+        $this->assertSame('BPR Sejahtera', $user->payment_provider_label);
+
+        $this->actingAs($this->master)->get("/master/users/{$user->id}")->assertOk()->assertSee('BPR Sejahtera');
+    }
+
+    public function test_changing_provider_requires_new_number(): void
+    {
+        $user = User::factory()->logistik()->create(['bni_account_number' => '1234567890', 'payment_provider' => 'bni']);
+        $base = [
+            'name' => 'Updated Name', 'username' => $user->username, 'phone' => '081234567890',
+            'area_id' => $this->activeArea->id, 'joined_at' => '2024-01-01', 'nik' => '', 'is_active' => '1',
+        ];
+
+        $this->actingAs($this->master)->put("/master/users/{$user->id}", $base + ['payment_provider' => 'dana', 'bni_account_number' => ''])
+            ->assertSessionHasErrors('bni_account_number');
+
+        $this->actingAs($this->master)->put("/master/users/{$user->id}", $base + ['payment_provider' => 'dana', 'bni_account_number' => '089876543210'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('dana', $user->fresh()->payment_provider);
+        $this->assertSame('089876543210', $user->fresh()->bni_account_number);
+    }
+
+    public function test_user_form_lists_banks_and_ewallets(): void
+    {
+        $this->actingAs($this->master)->get('/master/users/create')->assertOk()
+            ->assertSee('BCA')->assertSee('BNI')->assertSee('BRI')->assertSee('Bank Mandiri')
+            ->assertSee('DANA')->assertSee('GoPay')->assertSee('OVO')->assertSee('ShopeePay')
+            ->assertSee('Lainnya (tulis sendiri)');
+    }
+
     public function test_position_auto_filled_based_on_role(): void
     {
         // ASM tanpa jabatan
@@ -586,7 +662,7 @@ class EmployeeDataTest extends TestCase
         $response->assertOk();
         $response->assertSeeInOrder(['Akun login', 'Data pribadi', 'Data kepegawaian', 'Rekening']);
         $response->assertSee('16 digit sesuai KTP.');
-        $response->assertSee('Dipakai untuk pembayaran. Opsional.');
+        $response->assertSee('Rekening bank atau e-wallet untuk pembayaran. Opsional.');
         $response->assertSee('Kota Mojokerto');
         $response->assertDontSee('Area Nonaktif');
     }

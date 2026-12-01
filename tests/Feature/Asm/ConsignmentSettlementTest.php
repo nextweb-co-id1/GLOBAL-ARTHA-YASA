@@ -218,6 +218,7 @@ class ConsignmentSettlementTest extends TestCase
         // Sisa dilunasi lewat Kasir.
         $this->actingAs($this->asm)->post(route('asm.kasir.pay-consignment', $this->outlet->id), [
             'paid_at' => '2026-11-20', 'method' => 'tunai', 'amount' => 140000,
+            'proof' => UploadedFile::fake()->image('nota-lunas.jpg'),
         ])->assertSessionHasNoErrors()->assertRedirect($this->kasirUrl());
 
         $this->assertSame(2, ConsignmentPayment::count());

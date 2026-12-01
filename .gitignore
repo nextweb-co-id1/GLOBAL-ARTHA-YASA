@@ -35,3 +35,6 @@ yarn-error.log
 *.sqlite
 *.sqlite3
 *.sqlite-journal
+
+# Log browser Playwright (uji E2E manual)
+/.playwright-mcp/

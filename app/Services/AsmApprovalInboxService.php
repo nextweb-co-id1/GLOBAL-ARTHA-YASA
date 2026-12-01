@@ -273,7 +273,8 @@ class AsmApprovalInboxService
     {
         return LeaveRequest::query()
             ->where('status', LeaveStatus::Pending->value)
-            ->whereHas('user', fn ($u) => $u->where('role', User::ROLE_SALES)->where('asm_id', $asm->id));
+            // Relasi user memakai withTrashed: akun Sales yang dihapus tidak ikut ditagih verifikasi.
+            ->whereHas('user', fn ($u) => $u->whereNull('users.deleted_at')->where('role', User::ROLE_SALES)->where('asm_id', $asm->id));
     }
 
     private function pendingCutiCount(User $asm): int
@@ -310,7 +311,10 @@ class AsmApprovalInboxService
         return $query->get()->map(function (Attendance $a) {
             $time = 'Masuk '.Attendance::time($a->check_in_at)
                 .' · '.($a->check_out_at ? 'Pulang '.Attendance::time($a->check_out_at) : 'Belum pulang');
-            $late = $a->check_in_status === 'terlambat' ? ' · Terlambat '.(int) $a->late_minutes.' menit' : '';
+            $late = $a->check_in_status === 'terlambat'
+                ? ' · Terlambat '.Attendance::lateLabel((int) $a->late_minutes)
+                    .($a->late_reason ? ' ('.\Illuminate\Support\Str::limit($a->late_reason, 60).')' : ' (tanpa alasan)')
+                : '';
 
             return [
                 'id' => $a->id,
@@ -331,7 +335,7 @@ class AsmApprovalInboxService
      * Absensi Sales bawahan belum diverifikasi: sudah absen masuk; hari ini baru muncul setelah
      * absen pulang (hari lalu tetap muncul walau lupa pulang); tidak lebih lama dari absenSince().
      */
-    private function pendingAbsenQuery(User $asm): Builder
+    public function pendingAbsenQuery(User $asm): Builder
     {
         $today = AsmAreaRotation::today();
 
@@ -340,7 +344,8 @@ class AsmApprovalInboxService
             ->whereNotNull('check_in_at')
             ->where('date', '>=', $this->absenSince($asm))
             ->where(fn ($q) => $q->whereNotNull('check_out_at')->orWhere('date', '<', $today))
-            ->whereHas('user', fn ($u) => $u->where('role', User::ROLE_SALES)->where('asm_id', $asm->id));
+            // Relasi user memakai withTrashed: akun Sales yang dihapus tidak ikut ditagih verifikasi.
+            ->whereHas('user', fn ($u) => $u->whereNull('users.deleted_at')->where('role', User::ROLE_SALES)->where('asm_id', $asm->id));
     }
 
     /**

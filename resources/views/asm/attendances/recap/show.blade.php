@@ -31,7 +31,7 @@
             <div class="{{ $card }} p-4">
                 <p class="text-xs text-slate-500 dark:text-slate-400">Terlambat</p>
                 <p class="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400">{{ $recap['late_days'] }}</p>
-                <p class="text-xs text-slate-500 dark:text-slate-400">{{ $recap['late_minutes'] }} menit</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">{{ \App\Models\Attendance::lateLabel($recap['late_minutes']) }}</p>
             </div>
             <div class="{{ $card }} p-4">
                 <p class="text-xs text-slate-500 dark:text-slate-400">Tidak Hadir</p>
@@ -76,7 +76,7 @@
                                         $status = 'Tepat Waktu';
                                         $statusClass = 'text-emerald-700 dark:text-emerald-400';
                                     } else {
-                                        $status = 'Terlambat '.$att->late_minutes.' menit';
+                                        $status = 'Terlambat '.\App\Models\Attendance::lateLabel($att->late_minutes);
                                         $statusClass = 'text-red-700 dark:text-red-400';
                                     }
                                 } elseif ($isWorkDay) {

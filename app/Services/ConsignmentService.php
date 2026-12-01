@@ -367,12 +367,12 @@ class ConsignmentService
             throw ValidationException::withMessages(['paid_at' => 'Tanggal bayar tidak boleh di masa depan.']);
         }
 
-        // Bukti wajib kecuali tunai (pembayaran tunai lewat Kasir boleh tanpa foto nota).
-        if ($proof === null && $method !== ConsignmentPaymentMethod::Tunai) {
-            throw ValidationException::withMessages(['proof' => 'Bukti pembayaran wajib diunggah.']);
+        // Konsinyasi lunas wajib menyertakan bukti pembayaran (Nota Lunas), apa pun metodenya.
+        if ($proof === null) {
+            throw ValidationException::withMessages(['proof' => 'Bukti pembayaran (Nota Lunas) wajib diunggah.']);
         }
 
-        $path = $proof ? $this->storeProof($proof, $by) : null;
+        $path = $this->storeProof($proof, $by);
 
         try {
             return DB::transaction(function () use ($by, $outlet, $amount, $paidAt, $method, $path, $notes, $visit, $today) {
@@ -409,9 +409,7 @@ class ConsignmentService
                 return $payment->fresh(ConsignmentPayment::DETAIL_RELATIONS);
             });
         } catch (Throwable $e) {
-            if ($path !== null) {
-                Storage::disk(self::disk())->delete($path);
-            }
+            Storage::disk(self::disk())->delete($path);
 
             throw $e;
         }

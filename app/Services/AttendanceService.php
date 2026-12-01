@@ -21,6 +21,23 @@ class AttendanceService
 
     public const PHOTO_DIR = 'attendances';
 
+    /** Bukti terlambat (disk private). */
+    public const LATE_PROOF_DIR = 'attendance-late-proofs';
+
+    /**
+     * Batas absen datang tepat waktu hari ini (jam masuk + toleransi, WIB). Lewat dari menit ini
+     * = terlambat (lihat calculateLateStatus: check-in dibulatkan ke bawah per menit).
+     */
+    public function lateDeadline(?string $date = null): CarbonImmutable
+    {
+        $date ??= CarbonImmutable::now(self::TIMEZONE)->toDateString();
+        $startTime = (string) $this->settings->get('attendance_start_time', '08:00');
+        $tolerance = max(0, min(120, (int) $this->settings->get('attendance_late_tolerance', 0)));
+        [$hour, $minute] = array_map('intval', explode(':', $startTime) + [1 => 0]);
+
+        return CarbonImmutable::parse($date, self::TIMEZONE)->setTime($hour, $minute)->addMinutes($tolerance);
+    }
+
     public function __construct(private SettingService $settings) {}
 
     /**
@@ -39,10 +56,20 @@ class AttendanceService
      * Absen masuk. Waktu check-in diambil dari server (WIB).
      * Status terlambat dihitung dan disimpan (tidak dihitung ulang bila pengaturan berubah).
      *
-     * @throws \InvalidArgumentException bila sudah absen masuk hari ini
+     * Bila terlambat: $lateReason & $lateProof (opsional) disimpan. Dengan $requireLateReason = true
+     * (Sales), absen terlambat tanpa alasan (min. 5 karakter) ditolak.
+     *
+     * @throws \InvalidArgumentException bila sudah absen masuk hari ini / terlambat tanpa alasan
      */
-    public function checkIn(User $user, UploadedFile $photo, float $latitude, float $longitude): Attendance
-    {
+    public function checkIn(
+        User $user,
+        UploadedFile $photo,
+        float $latitude,
+        float $longitude,
+        ?string $lateReason = null,
+        ?UploadedFile $lateProof = null,
+        bool $requireLateReason = false,
+    ): Attendance {
         $now = CarbonImmutable::now(self::TIMEZONE);
         $date = $now->toDateString();
 
@@ -57,6 +84,13 @@ class AttendanceService
 
         [$status, $lateMinutes] = $this->calculateLateStatus($now, $date);
 
+        $lateReason = trim((string) $lateReason);
+        if ($status === 'terlambat' && $requireLateReason && mb_strlen($lateReason) < 5) {
+            throw new \InvalidArgumentException('Anda terlambat '.Attendance::lateLabel($lateMinutes).'. Alasan terlambat wajib diisi (minimal 5 karakter).');
+        }
+        // Alasan & bukti hanya dicatat bila memang terlambat.
+        $lateProofPath = $status === 'terlambat' ? $lateProof?->store(self::LATE_PROOF_DIR, 'private') : null;
+
         $photoPath = $this->storePhoto($photo, $user->id, $date, 'in');
 
         $data = [
@@ -64,12 +98,16 @@ class AttendanceService
             'date' => $date,
             // Sales: area tempat bertugas hari ini (rotasi/penempatan aktif); lainnya: area di profil.
             'area_id' => $user->isSales() ? ($user->currentArea()?->id ?? $user->area_id) : $user->area_id,
-            'check_in_at' => $now,
+            // Simpan dalam zona aplikasi (UTC): Eloquent menulis jam dinding apa adanya, jadi jam WIB
+            // tanpa konversi akan terbaca +7 jam saat ditampilkan (Attendance::time()).
+            'check_in_at' => $now->setTimezone(config('app.timezone')),
             'check_in_latitude' => $latitude,
             'check_in_longitude' => $longitude,
             'check_in_photo_path' => $photoPath,
             'check_in_status' => $status,
             'late_minutes' => $lateMinutes,
+            'late_reason' => $status === 'terlambat' && $lateReason !== '' ? $lateReason : null,
+            'late_proof_path' => $lateProofPath,
         ];
 
         if ($existing) {
@@ -107,7 +145,7 @@ class AttendanceService
         $photoPath = $this->storePhoto($photo, $user->id, $date, 'out');
 
         $attendance->update([
-            'check_out_at' => $now,
+            'check_out_at' => $now->setTimezone(config('app.timezone')),
             'check_out_latitude' => $latitude,
             'check_out_longitude' => $longitude,
             'check_out_photo_path' => $photoPath,
@@ -125,14 +163,7 @@ class AttendanceService
      */
     public function calculateLateStatus(CarbonImmutable $checkInTime, string $date): array
     {
-        $startTime = (string) $this->settings->get('attendance_start_time', '08:00');
-        $tolerance = max(0, min(120, (int) $this->settings->get('attendance_late_tolerance', 0)));
-
-        [$hour, $minute] = array_map('intval', explode(':', $startTime) + [1 => 0]);
-
-        $deadline = CarbonImmutable::parse($date, self::TIMEZONE)
-            ->setTime($hour, $minute)
-            ->addMinutes($tolerance);
+        $deadline = $this->lateDeadline($date);
 
         // Bulatkan check-in ke bawah per menit (detik diabaikan)
         $checkIn = $checkInTime->timezone(self::TIMEZONE)->startOfMinute();

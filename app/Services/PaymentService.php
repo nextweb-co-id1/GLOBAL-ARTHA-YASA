@@ -151,7 +151,7 @@ class PaymentService
         $service = app(ConsignmentService::class);
         $outlet = \App\Models\Outlet::findOrFail($outletId);
 
-        // Tunai tanpa bukti: proof null (tidak membuat file palsu).
+        // Bukti (Nota Lunas) wajib; diperiksa ConsignmentService::createPayment.
         return $service->createPayment($by, $outlet, $amount, $paidAt, $method->value, $proof, $notes);
     }
 

@@ -57,6 +57,7 @@
         <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
 
         <x-theme-script />
+        <x-gps-dummy />
 
         {{-- Status sidebar desktop (diciutkan/tidak) dipasang sebelum CSS dimuat, supaya tidak berkedip. --}}
         <script>
@@ -315,7 +316,23 @@
                     </ol>
                 </nav>
 
-                <p class="hidden shrink-0 text-sm text-slate-500 sm:block dark:text-slate-400">{{ $today }}</p>
+                {{-- Tanggal + jam berjalan + zona waktu (WIB) untuk semua role. Jam mengikuti waktu server
+                     (selisih dengan jam perangkat dikoreksi), jadi tetap benar walau jam HP salah.
+                     Mobile: jam + zona saja; sm ke atas: tanggal juga. --}}
+                <p class="shrink-0 text-right text-xs leading-tight text-slate-500 sm:text-sm dark:text-slate-400" data-testid="panel-clock"
+                   x-data="{
+                       offset: {{ now()->getTimestampMs() }} - Date.now(),
+                       time: '',
+                       tick() {
+                           this.time = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+                               .format(new Date(Date.now() + this.offset)).replaceAll(':', '.');
+                       },
+                   }"
+                   x-init="tick(); setInterval(() => tick(), 1000)">
+                    <span class="hidden sm:inline">{{ $today }} · </span>
+                    <span class="font-semibold tabular-nums text-slate-900 dark:text-slate-100" x-text="time">{{ now('Asia/Jakarta')->format('H.i.s') }}</span>
+                    <span class="font-semibold text-slate-700 dark:text-slate-300" title="Waktu Indonesia Barat (Asia/Jakarta, UTC+7)">WIB</span>
+                </p>
                 <x-theme-toggle class="shrink-0" />
 
                 {{-- Profil: 44px di mobile, 40px di desktop (sama dengan tombol tema) --}}
@@ -341,29 +358,10 @@
                    jadi paginasi & tombol form di akhir halaman tidak pernah tertutup;
                  - desktop: ruang tombol "Kembali ke atas" saja. --}}
             <main id="main-content" class="mx-auto max-w-[1600px] px-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-8 lg:pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pt-8">
-                {{-- Pesan sukses (flash), bisa ditutup. Halaman dengan header band
-                     (:flash="false") menampilkan pesannya sendiri. --}}
-                @if ($flash && session('success'))
-                    <div x-data="{ show: true }" x-show="show" role="status"
-                         class="mb-6 flex items-start justify-between gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-300">
-                        <p class="min-w-0 pt-0.5">{{ session('success') }}</p>
-                        <button type="button" x-on:click="show = false"
-                                class="-my-1 shrink-0 rounded px-2 py-1 font-medium text-green-800 hover:bg-green-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-700 dark:text-green-300 dark:hover:bg-green-900 dark:focus-visible:ring-green-400">
-                            Tutup
-                        </button>
-                    </div>
-                @endif
-
-                {{-- Pesan gagal (flash), bisa ditutup --}}
-                @if ($flash && session('error'))
-                    <div x-data="{ show: true }" x-show="show" role="alert"
-                         class="mb-6 flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-                        <p class="min-w-0 pt-0.5">{{ session('error') }}</p>
-                        <button type="button" x-on:click="show = false"
-                                class="-my-1 shrink-0 rounded px-2 py-1 font-medium text-red-800 hover:bg-red-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 dark:text-red-300 dark:hover:bg-red-900 dark:focus-visible:ring-red-400">
-                            Tutup
-                        </button>
-                    </div>
+                {{-- Notifikasi sukses/gagal (flash). Halaman dengan header band
+                     (:flash="false") menampilkan pesannya sendiri lewat <x-flash>. --}}
+                @if ($flash)
+                    <x-flash class="mb-6" />
                 @endif
 
                 {{ $slot }}
@@ -437,5 +435,6 @@
         @if ($usesCounts)
         </div>
         @endif
-    </body>
+        @stack('scripts')
+</body>
 </html>

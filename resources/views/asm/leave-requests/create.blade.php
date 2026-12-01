@@ -123,7 +123,7 @@
         </section>
     </x-page-overlap>
 
-    @push('scripts')
+    {{-- Script inline (layout tidak punya @stack('scripts')): harus terdefinisi sebelum Alpine (modul, deferred) jalan. --}}
     <script>
         function leaveForm() {
             return {
@@ -186,5 +186,5 @@
             };
         }
     </script>
-    @endpush
+
 </x-asm-layout>

@@ -7,6 +7,7 @@
  * Aturan final tetap dicek server (ConsignmentService).
  */
 import { compressImage } from './visits';
+import { parseAngka } from './number-input';
 
 const rupiah = (n) => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 
@@ -81,8 +82,9 @@ const consignmentItemsForm = (config) => ({
     },
 
     clamp(p, value) {
-        const n = parseInt(value, 10);
-        return Math.min(p.stock, Math.max(0, Number.isNaN(n) ? 0 : n));
+        // Nilai bisa bertitik ribuan ("1.000"), jadi ambil digitnya saja.
+        const n = parseAngka(value);
+        return Math.min(p.stock, Math.max(0, n === null ? 0 : n));
     },
 
     step(p, delta) {

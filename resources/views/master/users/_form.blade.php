@@ -7,7 +7,7 @@
     Kartu 1: Akun login (username, password)
     Kartu 2: Data pribadi (nama, panggilan, NIK, email, HP)
     Kartu 3: Data kepegawaian (role, jabatan, area, ASM, tanggal gabung, status)
-    Kartu 4: Rekening (BNI)
+    Kartu 4: Rekening (bank / e-wallet)
 --}}
 @php
     $isCreate = $mode === 'create';
@@ -262,30 +262,7 @@
     {{-- ============================================================
          Kartu 4: Rekening
     ============================================================ --}}
-    <section aria-labelledby="card-rekening-heading" class="{{ $card }}">
-        <div class="{{ $cardHeader }}">
-            <h2 id="card-rekening-heading" class="text-base font-semibold text-slate-900 dark:text-slate-100">Rekening</h2>
-            <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Rekening BNI untuk pembayaran. Disimpan terenkripsi.</p>
-        </div>
-        <div class="{{ $cardBody }}">
-            {{-- Nomor rekening BNI --}}
-            <div class="min-w-0">
-                <x-input-label for="bni_account_number" value="Nomor rekening BNI" />
-                <x-text-input id="bni_account_number" name="bni_account_number" type="text" inputmode="numeric"
-                              class="mt-1.5 block w-full"
-                              :value="old('bni_account_number')"
-                              :placeholder="$isCreate ? null : $user->bni_account_masked"
-                              maxlength="10" autocomplete="off" aria-describedby="bni-hint" />
-                <p id="bni-hint" class="{{ $hint }}">
-                    Dipakai untuk pembayaran. Opsional.
-                    @if (! $isCreate && $user->bni_account_masked)
-                        Kosongkan jika tidak diubah.
-                    @endif
-                </p>
-                <x-input-error :messages="$errors->get('bni_account_number')" class="mt-1.5" />
-            </div>
-        </div>
-    </section>
+    @include('users._payment-account-fields', ['isCreate' => $isCreate, 'user' => $user ?? null, 'card' => $card, 'cardHeader' => $cardHeader, 'cardBody' => $cardBody, 'hint' => $hint])
 
     {{-- Tombol aksi --}}
     <div class="flex flex-col-reverse gap-3 md:flex-row md:justify-end">

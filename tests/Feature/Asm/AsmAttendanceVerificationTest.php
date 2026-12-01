@@ -146,4 +146,22 @@ class AsmAttendanceVerificationTest extends TestCase
         $this->assertNull($noCheckIn->fresh()->verified_at);
         $this->assertNull($attendance->fresh()->verified_at);
     }
+
+    public function test_verify_endpoint_follows_inbox_rules_and_ignores_deleted_sales(): void
+    {
+        $todayOpen = $this->attendance('2026-11-24', '07:40', null);   // belum absen sore
+        $beforeRotation = $this->attendance('2026-10-31');              // sebelum rotasi ASM
+
+        foreach ([$todayOpen, $beforeRotation] as $a) {
+            $this->actingAs($this->asm)->post(route('asm.sales-attendances.verify', $a))->assertSessionHas('error');
+            $this->assertNull($a->fresh()->verified_at);
+        }
+
+        // Akun Sales dihapus: absensinya tidak lagi ditagih di kotak masuk.
+        $gone = User::factory()->withArea($this->area)->create(['asm_id' => $this->asm->id]);
+        $this->attendance('2026-11-23', user: $gone);
+        $this->assertSame(1, $this->inbox()->countsByType([$this->area->id], $this->asm)['absen'] ?? null);
+        $gone->delete();
+        $this->assertSame(0, $this->inbox()->countsByType([$this->area->id], $this->asm)['absen']);
+    }
 }

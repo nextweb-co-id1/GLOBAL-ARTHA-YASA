@@ -70,10 +70,11 @@
                                 @if ($attendance->check_in_status === 'tepat_waktu')
                                     <span class="text-emerald-700 dark:text-emerald-400">Tepat Waktu</span>
                                 @else
-                                    <span class="text-red-700 dark:text-red-400">Terlambat {{ $attendance->late_minutes }} menit</span>
+                                    <span class="text-red-700 dark:text-red-400">Terlambat {{ \App\Models\Attendance::lateLabel($attendance->late_minutes) }}</span>
                                 @endif
                             </dd>
                         </div>
+                        @include('attendances._late-reason')
                         @if ($attendance->check_in_latitude && $attendance->check_in_longitude)
                             <div>
                                 <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">Koordinat</dt>

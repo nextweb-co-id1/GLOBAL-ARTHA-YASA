@@ -893,7 +893,7 @@ class UserManagementTest extends TestCase
         ], false);
 
         // Urutan kartu detail: Data pribadi | Data kepegawaian, Rekening | Status akun, lalu Tindakan.
-        $response->assertSeeInOrder(['Data pribadi', 'Data kepegawaian', 'Rekening', 'Bank', 'BNI', 'Status akun', 'Disetujui oleh', 'Master', '1 Feb 2026, 09.00', 'Tindakan'], false);
+        $response->assertSeeInOrder(['Data pribadi', 'Data kepegawaian', 'Rekening', 'Bank / e-wallet', 'Nama pemilik', 'Status akun', 'Disetujui oleh', 'Master', '1 Feb 2026, 09.00', 'Tindakan'], false);
         $response->assertSee('grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2', false);
 
         // Tanpa badge berlatar warna di isi halaman (kotak peringatan amber di dialog konfirmasi bukan badge;

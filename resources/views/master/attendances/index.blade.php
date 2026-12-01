@@ -273,7 +273,7 @@
                                         @if ($row['attendance']?->check_in_status === 'tepat_waktu')
                                             <span class="ml-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">(Tepat Waktu)</span>
                                         @elseif ($row['attendance']?->check_in_status === 'terlambat')
-                                            <span class="ml-1 text-xs font-medium text-red-700 dark:text-red-400">(Terlambat {{ $row['attendance']->late_minutes }}m)</span>
+                                            <span class="ml-1 text-xs font-medium text-red-700 dark:text-red-400">(Terlambat {{ \App\Models\Attendance::lateLabel($row['attendance']->late_minutes) }})</span>
                                         @endif
                                         @if ($row['in_map'])
                                             <a href="{{ $row['in_map'] }}" target="_blank" rel="noopener" class="{{ $link }} ml-1 text-xs">Lokasi</a>
@@ -313,7 +313,7 @@
                                 @if ($row['attendance']?->check_in_status === 'tepat_waktu')
                                     <span class="font-medium text-emerald-700 dark:text-emerald-400">(Tepat Waktu)</span>
                                 @elseif ($row['attendance']?->check_in_status === 'terlambat')
-                                    <span class="font-medium text-red-700 dark:text-red-400">(Terlambat {{ $row['attendance']->late_minutes }}m)</span>
+                                    <span class="font-medium text-red-700 dark:text-red-400">(Terlambat {{ \App\Models\Attendance::lateLabel($row['attendance']->late_minutes) }})</span>
                                 @endif
                                  – Pulang {{ $row['out'] ?? '-' }}
                                 @if ($row['duration'])

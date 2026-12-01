@@ -108,14 +108,14 @@
                         </div>
                         <div>
                             <label for="amount" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Nominal <span class="text-red-600">*</span></label>
-                            <input type="number" name="amount" id="amount" value="{{ old('amount') }}" min="1" max="{{ $remaining }}" required placeholder="Maks {{ Order::rupiah($remaining) }}" class="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 @error('amount') border-red-500 @enderror">
+                            <input type="text" inputmode="numeric" data-angka name="amount" id="amount" value="{{ old('amount') }}" data-min="1" data-max="{{ $remaining }}" required placeholder="Maks {{ Order::rupiah($remaining) }}" class="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 @error('amount') border-red-500 @enderror">
                             @error('amount')
                                 <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
                             @enderror
                         </div>
-                        <div x-show="method === 'transfer'">
-                            <label for="proof" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Bukti Pembayaran <span class="text-red-600" x-show="method === 'transfer'">*</span></label>
-                            <input type="file" name="proof" id="proof" accept=".jpg,.jpeg,.png,.pdf" x-bind:required="method === 'transfer'" class="mt-1 block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-blue-700 hover:file:bg-blue-100 dark:text-slate-300 dark:file:bg-blue-900 dark:file:text-blue-300 @error('proof') text-red-600 @enderror">
+                        <div>
+                            <label for="proof" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Bukti Pembayaran / Nota Lunas <span class="text-red-600">*</span></label>
+                            <input type="file" name="proof" id="proof" accept=".jpg,.jpeg,.png,.pdf" required class="mt-1 block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-blue-700 hover:file:bg-blue-100 dark:text-slate-300 dark:file:bg-blue-900 dark:file:text-blue-300 @error('proof') text-red-600 @enderror">
                             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">JPG, PNG, atau PDF. Maks 2 MB.</p>
                             @error('proof')
                                 <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>

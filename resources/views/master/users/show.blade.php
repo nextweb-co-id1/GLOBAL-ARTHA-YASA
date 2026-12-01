@@ -218,11 +218,15 @@
                     </div>
                     <dl class="{{ $dl }}">
                         <div class="min-w-0">
-                            <dt class="{{ $dt }}">Bank</dt>
-                            <dd class="{{ $dd }}">BNI</dd>
+                            <dt class="{{ $dt }}">Bank / e-wallet</dt>
+                            <dd class="{{ $dd }}">{{ $user->payment_provider_label ?? '-' }}</dd>
                         </div>
                         <div class="min-w-0">
-                            <dt class="{{ $dt }}">Nomor rekening</dt>
+                            <dt class="{{ $dt }}">Nama pemilik</dt>
+                            <dd class="{{ $dd }}">{{ $user->account_holder_name ?? '-' }}</dd>
+                        </div>
+                        <div class="min-w-0">
+                            <dt class="{{ $dt }}">Nomor rekening / akun</dt>
                             <dd class="{{ $dd }}">
                                 @include('master.users._secret-value', ['secret' => $secrets['bni'], 'label' => 'nomor rekening'])
                             </dd>

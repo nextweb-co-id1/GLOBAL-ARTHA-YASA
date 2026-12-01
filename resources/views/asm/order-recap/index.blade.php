@@ -118,9 +118,9 @@
                                     @foreach ($recapBySales as $recap)
                                         <tr>
                                             <td class="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">{{ $recap->sales_name }}</td>
-                                            <td class="px-5 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ $recap->total_count }}</td>
+                                            <td class="px-5 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ number_format($recap->total_count, 0, ',', '.') }}</td>
                                             <td class="px-5 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ Order::rupiah($recap->total_value) }}</td>
-                                            <td class="px-5 py-3 text-right tabular-nums font-semibold text-amber-700 dark:text-amber-400">{{ $recap->pending_count }}</td>
+                                            <td class="px-5 py-3 text-right tabular-nums font-semibold text-amber-700 dark:text-amber-400">{{ number_format($recap->pending_count, 0, ',', '.') }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

@@ -38,6 +38,14 @@ class AttendanceController extends Controller
             'today' => AttendanceStatusService::today(),
             'area' => $user->currentArea(),
             'leave' => $this->approvedLeaveToday($user),
+            // Pengajuan sakit/izin/cuti hari ini yang masih menunggu ASM.
+            'pendingLeave' => LeaveRequest::query()->where('user_id', $user->id)
+                ->where('status', \App\Enums\LeaveStatus::Pending->value)
+                ->coveringDate(AttendanceStatusService::today())->latest('id')->first(),
+            // Batas tepat waktu (epoch ms) untuk penanda "terlambat" di dialog absen datang.
+            'lateDeadlineMs' => $this->service->lateDeadline()->getTimestampMs(),
+            'leaveTypes' => [\App\Enums\LeaveType::Sakit->value => 'Sakit', \App\Enums\LeaveType::Izin->value => 'Izin', \App\Enums\LeaveType::Cuti->value => 'Cuti'],
+            'sickBackdate' => \App\Services\LeaveRequestService::SICK_BACKDATE_DAYS,
         ]);
     }
 
@@ -53,7 +61,10 @@ class AttendanceController extends Controller
                 $request->user(),
                 $request->file('photo'),
                 (float) $data['latitude'],
-                (float) $data['longitude']
+                (float) $data['longitude'],
+                $data['late_reason'] ?? null,
+                $request->file('late_proof'),
+                requireLateReason: true,
             );
         } catch (\InvalidArgumentException $e) {
             return $this->failed($e->getMessage());
@@ -61,7 +72,7 @@ class AttendanceController extends Controller
 
         $statusLabel = $attendance->check_in_status === 'tepat_waktu'
             ? 'tepat waktu'
-            : 'terlambat '.$attendance->late_minutes.' menit';
+            : 'terlambat '.Attendance::lateLabel($attendance->late_minutes);
 
         return redirect()->route('sales.attendance.index')
             ->with('success', 'Absen pagi berhasil pukul '.Attendance::time($attendance->check_in_at).' WIB ('.$statusLabel.').');

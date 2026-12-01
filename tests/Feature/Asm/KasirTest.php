@@ -313,10 +313,18 @@ class KasirTest extends TestCase
         ]);
 
         // Catat pembayaran konsinyasi
+        // Tanpa Nota Lunas -> ditolak (dokumen alur: konsinyasi lunas wajib bukti pembayaran).
+        $this->actingAs($this->asm)->post(route('asm.kasir.pay-consignment', $this->outlet->id), [
+            'paid_at' => now()->toDateString(),
+            'method' => 'tunai',
+            'amount' => 30000,
+        ])->assertSessionHasErrors('proof');
+
         $response = $this->actingAs($this->asm)->post(route('asm.kasir.pay-consignment', $this->outlet->id), [
             'paid_at' => now()->toDateString(),
             'method' => 'tunai',
             'amount' => 30000,
+            'proof' => UploadedFile::fake()->image('nota-lunas.jpg'),
         ]);
 
         $response->assertRedirect(route('asm.kasir.show', ['type' => 'konsinyasi', 'id' => $this->outlet->id]));

@@ -357,7 +357,8 @@ class KasirController extends Controller
             'paid_at' => ['required', 'date', 'before_or_equal:today'],
             'method' => ['required', 'in:tunai,transfer'],
             'amount' => ['required', 'integer', 'min:1'],
-            'proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            // Konsinyasi lunas wajib disertai bukti pembayaran / Nota Lunas (dokumen alur, tabel approval).
+            'proof' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
             'notes' => ['nullable', 'string', 'max:500'],
         ], [
             'paid_at.required' => 'Tanggal pembayaran wajib diisi.',
@@ -365,6 +366,7 @@ class KasirController extends Controller
             'method.required' => 'Metode pembayaran wajib dipilih.',
             'amount.required' => 'Nominal pembayaran wajib diisi.',
             'amount.min' => 'Nominal pembayaran harus lebih dari 0.',
+            'proof.required' => 'Bukti pembayaran (Nota Lunas) wajib diunggah.',
             'proof.mimes' => 'Bukti pembayaran harus berformat JPG, PNG, atau PDF.',
             'proof.max' => 'Ukuran file bukti pembayaran maksimal 2 MB.',
             'notes.max' => 'Catatan maksimal 500 karakter.',

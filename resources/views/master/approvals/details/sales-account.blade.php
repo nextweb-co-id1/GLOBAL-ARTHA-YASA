@@ -24,7 +24,7 @@
     </div>
     <dl class="{{ $dl }}">
         <div><dt class="{{ $dt }}">NIK</dt><dd class="{{ $dd }} tabular-nums">{{ $subject->nik_masked ?? '-' }}</dd></div>
-        <div><dt class="{{ $dt }}">Rekening BNI</dt><dd class="{{ $dd }} tabular-nums">{{ $subject->bni_account_masked ?? '-' }}</dd></div>
+        <div><dt class="{{ $dt }}">Rekening</dt><dd class="{{ $dd }} tabular-nums">{{ $subject->bni_account_masked ? $subject->payment_provider_label.' · '.$subject->bni_account_masked : '-' }}@if ($subject->account_holder_name)<span class="block text-xs text-slate-500 dark:text-slate-400">a.n. {{ $subject->account_holder_name }}</span>@endif</dd></div>
     </dl>
 </section>
 

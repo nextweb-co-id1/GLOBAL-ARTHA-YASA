@@ -53,8 +53,9 @@
                   isInput: @js($isInput),
                   get current() { return (this.product && this.area) ? (this.stocks[this.product + ':' + this.area] ?? 0) : null },
                   get after() {
-                      if (this.current === null || this.qty === '' || isNaN(parseInt(this.qty))) return null;
-                      return this.isInput ? this.current + parseInt(this.qty) : parseInt(this.qty);
+                      const n = window.parseAngka(this.qty);
+                      if (this.current === null || n === null) return null;
+                      return this.isInput ? this.current + n : n;
                   },
                   fmt(n) { return new Intl.NumberFormat('id-ID').format(n) },
               }"
@@ -95,7 +96,7 @@
 
                     <div class="min-w-0">
                         <x-input-label for="quantity" :value="$isInput ? 'Jumlah stok masuk' : 'Stok baru (hasil hitung)'" />
-                        <x-text-input id="quantity" name="quantity" type="number" inputmode="numeric" min="{{ $isInput ? 1 : 0 }}" step="1"
+                        <x-text-input id="quantity" name="quantity" type="text" inputmode="numeric" data-angka data-min="{{ $isInput ? 1 : 0 }}"
                                       class="{{ $input }}" :value="old('quantity', $stockRequest->quantity)" x-model="qty" required aria-describedby="quantity-hint" />
                         <p id="quantity-hint" class="{{ $hint }}">{{ $isInput ? 'Jumlah yang ditambahkan, dalam satuan produk.' : 'Angka stok yang benar sekarang, bukan selisihnya.' }}</p>
                         <x-input-error :messages="$errors->get('quantity')" class="mt-1.5" />

@@ -153,7 +153,7 @@
                                         <span class="font-medium text-slate-900 dark:text-slate-100">{{ $item->product?->name ?? '-' }}</span>
                                         <span class="block text-xs text-slate-500 dark:text-slate-400">{{ $item->product?->sku }}</span>
                                     </td>
-                                    <td class="px-5 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ $item->quantity }} {{ $item->unit }}</td>
+                                    <td class="px-5 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ number_format($item->quantity, 0, ',', '.') }} {{ $item->unit }}</td>
                                     <td class="px-5 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ Order::rupiah($item->unit_price) }}</td>
                                     <td class="px-5 py-3 text-right tabular-nums font-semibold text-slate-900 dark:text-slate-100">{{ Order::rupiah($item->line_total) }}</td>
                                 </tr>

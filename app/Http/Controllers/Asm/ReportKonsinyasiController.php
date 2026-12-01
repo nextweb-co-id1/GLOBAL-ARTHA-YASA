@@ -131,7 +131,8 @@ class ReportKonsinyasiController extends Controller
                 : route('asm.report-konsinyasi.show', $document);
 
             return redirect($backRoute)
-                ->with('success', 'Laporan berhasil disetujui. Stok konsinyasi telah dikurangi dan pembayaran tercatat.');
+                ->with('success', 'Laporan berhasil disetujui. Stok konsinyasi telah dikurangi'
+                    .((int) $document->payment_amount > 0 ? ' dan pembayaran tercatat.' : '; total terjual menjadi piutang outlet (lunasi lewat Kasir).'));
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         }

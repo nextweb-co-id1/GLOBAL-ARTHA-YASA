@@ -44,7 +44,8 @@ class SalesAttendanceVerificationController extends Controller
 
         $done = DB::transaction(function () use ($attendance, $asm, $note) {
             $locked = Attendance::query()->whereKey($attendance->id)->lockForUpdate()->firstOrFail();
-            if ($locked->verified_at !== null || $locked->check_in_at === null) {
+            // Aturan sama dengan kotak masuk Approval (jendela hari, awal rotasi, hari ini setelah absen sore).
+            if ($locked->verified_at !== null || ! $this->inbox->pendingAbsenQuery($asm)->whereKey($locked->id)->exists()) {
                 return false;
             }
 
@@ -64,7 +65,7 @@ class SalesAttendanceVerificationController extends Controller
 
         if (! $done) {
             return redirect()->route('asm.absensi.show', $attendance)
-                ->with('error', 'Absensi ini sudah diverifikasi atau belum ada absen masuk.');
+                ->with('error', 'Absensi ini sudah diverifikasi atau belum bisa diverifikasi (belum absen sore / di luar periode verifikasi).');
         }
 
         $this->inbox->forgetMenuCount($asm);
@@ -76,7 +77,7 @@ class SalesAttendanceVerificationController extends Controller
     public static function canVerify(User $asm, Attendance $attendance): bool
     {
         // Query sendiri: relasi user di halaman detail dimuat dengan kolom terbatas (tanpa asm_id).
-        return $asm->isAsm() && User::withTrashed()
+        return $asm->isAsm() && User::query()
             ->whereKey($attendance->user_id)
             ->where('role', User::ROLE_SALES)
             ->where('asm_id', $asm->id)

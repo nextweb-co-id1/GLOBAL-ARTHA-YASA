@@ -236,6 +236,65 @@
         @endif
     </section>
 
+    {{-- 3a. Pengiriman: barang keluar ke outlet (order terverifikasi & titip konsinyasi), per dokumen --}}
+    <section aria-labelledby="pengiriman" class="{{ $card }} mt-6" data-testid="shipments">
+        <div class="{{ $cardHeader }}">
+            <h2 id="pengiriman" class="{{ $cardTitle }}">Pengiriman ke outlet</h2>
+            <p class="{{ $cardDesc }}">
+                Barang keluar dari stok area pada periode terpilih: {{ $num($shipments['documents']) }} dokumen, {{ $num($shipments['quantity']) }} unit.
+                Menampilkan maksimal {{ \App\Services\LogisticsReportService::SHIPMENT_LIMIT }} terbaru.
+            </p>
+        </div>
+
+        @if ($shipments['rows'] === [])
+            <p class="{{ $emptyText }}">Belum ada pengiriman pada periode ini.</p>
+        @else
+            <div class="hidden overflow-x-auto lg:block">
+                <table class="w-full min-w-[800px] text-left text-sm">
+                    <thead>
+                        <tr class="whitespace-nowrap border-b border-slate-200 dark:border-slate-800">
+                            <th scope="col" class="{{ $th }} pl-5">Tanggal</th>
+                            <th scope="col" class="{{ $th }}">Jenis</th>
+                            <th scope="col" class="{{ $th }}">No. dokumen</th>
+                            <th scope="col" class="{{ $th }}">Outlet</th>
+                            <th scope="col" class="{{ $th }}">Area</th>
+                            <th scope="col" class="{{ $th }} text-right">SKU</th>
+                            <th scope="col" class="{{ $th }} pr-5 text-right">Jumlah</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                        @foreach ($shipments['rows'] as $sh)
+                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                                <td class="whitespace-nowrap py-3 pl-5 pr-3 tabular-nums text-slate-600 dark:text-slate-400">{{ $dateTime($sh['date']) }}</td>
+                                <td class="whitespace-nowrap px-3 py-3 font-semibold text-slate-900 dark:text-slate-100">{{ $sh['type_label'] }}</td>
+                                <td class="whitespace-nowrap px-3 py-3 tabular-nums text-slate-700 dark:text-slate-300">{{ $sh['number'] }}</td>
+                                <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ $sh['outlet'] ?? '-' }}</td>
+                                <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ $sh['area'] ?? '-' }}</td>
+                                <td class="px-3 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ $num($sh['sku_count']) }}</td>
+                                <td class="py-3 pl-3 pr-5 text-right font-semibold tabular-nums text-slate-900 dark:text-slate-100">{{ $num($sh['quantity']) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="divide-y divide-slate-100 lg:hidden dark:divide-slate-800">
+                @foreach ($shipments['rows'] as $sh)
+                    <li class="px-5 py-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-xs {{ $muted }}">{{ $sh['type_label'] }} · {{ $sh['number'] }}</p>
+                                <p class="break-words font-semibold text-slate-900 dark:text-slate-100">{{ $sh['outlet'] ?? '-' }}</p>
+                            </div>
+                            <span class="shrink-0 text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">{{ $num($sh['quantity']) }}</span>
+                        </div>
+                        <p class="mt-0.5 text-xs {{ $muted }}">{{ $sh['area'] ?? '-' }} · {{ $num($sh['sku_count']) }} SKU · {{ $dateTime($sh['date']) }}</p>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+
     {{-- 3b. Pengajuan stok (input / edit) --}}
     <section aria-labelledby="pengajuan-stok" class="{{ $card }} mt-6">
         <div class="{{ $cardHeader }} flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">

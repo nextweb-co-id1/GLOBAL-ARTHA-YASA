@@ -11,6 +11,8 @@
     $tz = 'Asia/Jakarta';
     $formatDate = fn ($date) => $date?->timezone($tz)->locale('id')->isoFormat('D MMM');
     $formatDateTime = fn ($date) => $date?->timezone($tz)->locale('id')->isoFormat('D MMM, HH.mm');
+    // Baris nama pada stempel foto absen.
+    $stampUser = auth()->user()->name.' (@'.auth()->user()->username.')'.(auth()->user()->area?->name ? ' · Area '.auth()->user()->area->name : '');
 @endphp
 
 <x-asm-layout title="Absensi" :flash="false">
@@ -28,6 +30,13 @@
             photoPreview: null,
             photoError: '',
             photoBusy: false,
+            rawPhoto: null,
+            cameraStream: null,
+            cameraOn: false,
+            cameraStarting: false,
+            addressLoading: false,
+            clockOffset: {{ now()->getTimestampMs() }} - Date.now(),
+            nowLabel: '',
             trigger: null,
             get canSubmit() {
                 return this.latitude !== null && this.longitude !== null && 
@@ -39,6 +48,8 @@
                 this.photoType = type;
                 this.photoSubmitting = false;
                 this.photoFile = null;
+                this.rawPhoto = null;
+                if (this.photoPreview) URL.revokeObjectURL(this.photoPreview);
                 this.photoPreview = null;
                 this.photoError = '';
                 this.photoBusy = false;
@@ -48,10 +59,12 @@
                 document.documentElement.classList.add('overflow-hidden');
                 await this.$nextTick();
                 this.startLocation();
+                this.startCamera();
             },
             closePhotoDialog() {
                 if (this.photoSubmitting) return;
                 this.stopLocation();
+                this.stopCam();
                 this.photoDialog = false;
                 document.documentElement.classList.remove('overflow-hidden');
                 this.$focusSafely(this.trigger);
@@ -84,59 +97,96 @@
                 }
             },
             async fetchAddress() {
-                if (! this.latitude || ! this.longitude) return;
+                {{-- Alamat cukup diambil sekali per dialog (watchPosition memanggil berkali-kali). --}}
+                if (! this.latitude || ! this.longitude || this.address || this.addressLoading) return;
+                this.addressLoading = true;
                 try {
-                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${this.latitude}&lon=${this.longitude}&format=json&zoom=18`);
+                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${this.latitude}&lon=${this.longitude}&format=json&zoom=18&accept-language=id`);
                     const data = await res.json();
-                    this.address = data.display_name || `${this.latitude.toFixed(6)}, ${this.longitude.toFixed(6)}`;
+                    this.address = data.display_name || '';
                 } catch {
-                    this.address = `${this.latitude.toFixed(6)}, ${this.longitude.toFixed(6)}`;
+                    this.address = '';
+                } finally {
+                    this.addressLoading = false;
+                }
+                {{-- Foto sudah diambil sebelum alamat siap: cetak ulang stempel dengan alamat. --}}
+                if (this.address && this.rawPhoto && ! this.photoSubmitting) {
+                    this.renderStamp().catch(() => {});
                 }
             },
-            async pickPhoto(event) {
-                const file = event.target.files?.[0];
-                if (! file) return;
+            {{-- Kamera langsung dari perangkat (bukan pilih file dari folder/galeri). --}}
+            async startCamera() {
+                this.photoError = '';
+                this.cameraOn = false;
+                this.cameraStarting = true;
+                try {
+                    this.cameraStream = await window.openCamera(this.$refs.cameraVideo, 'user');
+                    if (! this.photoDialog) { this.stopCam(); return; }
+                    this.cameraOn = true;
+                } catch (err) {
+                    this.photoError = err.message || 'Kamera tidak bisa dibuka.';
+                } finally {
+                    this.cameraStarting = false;
+                }
+            },
+            stopCam() {
+                window.stopCamera(this.cameraStream, this.$refs.cameraVideo);
+                this.cameraStream = null;
+                this.cameraOn = false;
+            },
+            async takePhoto() {
+                if (! this.cameraOn || this.photoBusy) return;
                 this.photoError = '';
                 this.photoBusy = true;
-
                 try {
-                    const compressed = await this.compressImage(file);
-                    this.photoFile = compressed;
-                    this.photoPreview = URL.createObjectURL(compressed);
+                    this.rawPhoto = await window.captureFrame(this.$refs.cameraVideo);
+                    this.stopCam();
+                    await this.renderStamp();
                 } catch (err) {
-                    this.photoError = err.message || 'Gagal memproses foto.';
+                    this.photoError = err.message || 'Gagal mengambil foto.';
                 } finally {
                     this.photoBusy = false;
                 }
             },
-            async compressImage(file) {
-                return new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = e => {
-                        const img = new Image();
-                        img.onload = () => {
-                            const maxWidth = 1280;
-                            const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-                            const canvas = document.createElement('canvas');
-                            canvas.width = img.width * scale;
-                            canvas.height = img.height * scale;
-                            const ctx = canvas.getContext('2d');
-                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                            canvas.toBlob(blob => {
-                                if (! blob) return reject(new Error('Gagal mengompres foto.'));
-                                resolve(new File([blob], file.name, { type: 'image/jpeg' }));
-                            }, 'image/jpeg', 0.8);
-                        };
-                        img.onerror = () => reject(new Error('Gagal membaca foto.'));
-                        img.src = e.target.result;
-                    };
-                    reader.onerror = () => reject(new Error('Gagal membaca file.'));
-                    reader.readAsDataURL(file);
-                });
+            async retakePhoto() {
+                this.rawPhoto = null;
+                this.photoFile = null;
+                if (this.photoPreview) URL.revokeObjectURL(this.photoPreview);
+                this.photoPreview = null;
+                await this.$nextTick();
+                this.startCamera();
+            },
+            {{-- Baris stempel: jenis absen, tanggal & jam WIB, nama, koordinat + akurasi, alamat. --}}
+            stampRows() {
+                const rows = [
+                    { text: (this.photoType === 'in' ? 'ABSEN MASUK' : 'ABSEN PULANG') + ' · ' + window.nowWib(this.clockOffset), bold: true },
+                    @js($stampUser),
+                ];
+                if (this.latitude !== null && this.longitude !== null) {
+                    rows.push(`GPS ${this.latitude.toFixed(6)}, ${this.longitude.toFixed(6)} · akurasi ${Math.round(this.accuracy ?? 0)} m`);
+                }
+                if (this.address) rows.push(this.address);
+                return rows;
+            },
+            async renderStamp() {
+                if (! this.rawPhoto) return;
+                const stamped = await window.stampPhoto(this.rawPhoto, this.stampRows());
+                if (this.photoPreview) URL.revokeObjectURL(this.photoPreview);
+                this.photoFile = stamped;
+                this.photoPreview = URL.createObjectURL(stamped);
             },
             async submitPhoto() {
                 if (! this.canSubmit) return;
                 this.photoSubmitting = true;
+
+                {{-- Cetak ulang stempel tepat sebelum kirim supaya jam di foto = jam absen. --}}
+                try {
+                    await this.renderStamp();
+                } catch (err) {
+                    this.photoError = err.message || 'Gagal memproses foto.';
+                    this.photoSubmitting = false;
+                    return;
+                }
 
                 const form = new FormData();
                 form.append('photo', this.photoFile);
@@ -204,7 +254,7 @@
                                             @if ($myAttendance->check_in_status === 'tepat_waktu')
                                                 <span class="ml-2 text-emerald-700 dark:text-emerald-400">Tepat Waktu</span>
                                             @else
-                                                <span class="ml-2 text-red-700 dark:text-red-400">Terlambat {{ $myAttendance->late_minutes }} menit</span>
+                                                <span class="ml-2 text-red-700 dark:text-red-400">Terlambat {{ \App\Models\Attendance::lateLabel($myAttendance->late_minutes) }}</span>
                                             @endif
                                         </dd>
                                     </div>
@@ -259,7 +309,7 @@
                                                         @if ($att->check_in_status === 'tepat_waktu')
                                                             <span class="text-emerald-700 dark:text-emerald-400">Tepat Waktu</span>
                                                         @else
-                                                            <span class="text-red-700 dark:text-red-400">Terlambat {{ $att->late_minutes }}m</span>
+                                                            <span class="text-red-700 dark:text-red-400">Terlambat {{ \App\Models\Attendance::lateLabel($att->late_minutes) }}</span>
                                                         @endif
                                                     @else
                                                         <span class="text-slate-500 dark:text-slate-400">-</span>
@@ -364,7 +414,7 @@
                                                 @if ($row['attendance']->check_in_status === 'tepat_waktu')
                                                     <span class="text-emerald-700 dark:text-emerald-400">Tepat Waktu</span>
                                                 @else
-                                                    <span class="text-red-700 dark:text-red-400">Terlambat {{ $row['late_minutes'] }} menit</span>
+                                                    <span class="text-red-700 dark:text-red-400">Terlambat {{ \App\Models\Attendance::lateLabel($row['late_minutes']) }}</span>
                                                 @endif
                                             @else
                                                 <span class="text-slate-500 dark:text-slate-400">-</span>
@@ -424,7 +474,7 @@
                                         @if ($row['attendance']->check_in_status === 'tepat_waktu')
                                             <span class="text-emerald-700 dark:text-emerald-400">(Tepat Waktu)</span>
                                         @else
-                                            <span class="text-red-700 dark:text-red-400">(Terlambat {{ $row['late_minutes'] }}m)</span>
+                                            <span class="text-red-700 dark:text-red-400">(Terlambat {{ \App\Models\Attendance::lateLabel($row['late_minutes']) }})</span>
                                         @endif
                                     </p>
                                     <p class="text-sm text-slate-700 dark:text-slate-300">
@@ -463,6 +513,14 @@
                 <h2 id="photo-dialog-title" class="text-lg font-semibold text-slate-900 dark:text-slate-100" x-text="photoType === 'in' ? 'Absen Masuk' : 'Absen Pulang'">Absen</h2>
                 
                 <div class="mt-4 space-y-4">
+                    {{-- Waktu (WIB, waktu server) --}}
+                    <div>
+                        <p class="text-sm font-medium text-slate-700 dark:text-slate-300">Waktu</p>
+                        <p class="mt-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                           x-init="nowLabel = window.nowWib(clockOffset); setInterval(() => nowLabel = window.nowWib(clockOffset), 1000)"
+                           x-text="nowLabel"></p>
+                    </div>
+
                     {{-- Lokasi --}}
                     <div>
                         <p class="text-sm font-medium text-slate-700 dark:text-slate-300">Lokasi</p>
@@ -483,14 +541,27 @@
                     {{-- Foto --}}
                     <div>
                         <p class="text-sm font-medium text-slate-700 dark:text-slate-300">Foto Selfie</p>
-                        <div x-show="photoPreview" x-cloak class="mt-1.5">
-                            <img x-bind:src="photoPreview" alt="Pratinjau foto" class="max-h-64 w-full rounded-lg border border-slate-200 object-contain dark:border-slate-800">
+                        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Tanggal, jam (WIB), nama, koordinat GPS, dan alamat otomatis dicetak di foto.</p>
+                        {{-- Layar kamera (video langsung, dicerminkan seperti kamera depan) / hasil foto. --}}
+                        <div class="relative mt-1.5 flex h-72 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-900 dark:border-slate-800">
+                            <video x-ref="cameraVideo" x-show="cameraOn && ! photoPreview" autoplay playsinline muted
+                                   class="h-full w-full object-cover" style="transform: scaleX(-1)" aria-label="Kamera"></video>
+                            <img x-cloak x-show="photoPreview" x-bind:src="photoPreview" alt="Hasil foto selfie" class="h-full w-full object-contain">
+                            <p x-show="! cameraOn && ! photoPreview" class="px-4 text-center text-sm text-slate-300"
+                               x-text="cameraStarting ? 'Menyalakan kamera...' : 'Kamera belum menyala.'">Menyalakan kamera...</p>
                         </div>
-                        <label class="mt-3 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-within:ring-blue-500">
+
+                        <button type="button" x-show="! photoPreview" x-on:click="cameraOn ? takePhoto() : startCamera()"
+                                x-bind:disabled="photoBusy || cameraStarting"
+                                class="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-blue-500">
                             <x-icon name="camera" />
-                            <span x-text="photoBusy ? 'Memproses foto...' : (photoPreview ? 'Ambil Ulang' : 'Ambil Foto')">Ambil Foto</span>
-                            <input type="file" accept="image/*" capture="user" class="sr-only" x-on:change="pickPhoto($event)" x-bind:disabled="photoBusy">
-                        </label>
+                            <span x-text="photoBusy ? 'Memproses foto...' : (cameraOn ? 'Ambil Foto' : (cameraStarting ? 'Menyalakan kamera...' : 'Buka Kamera'))">Ambil Foto</span>
+                        </button>
+                        <button type="button" x-cloak x-show="photoPreview" x-on:click="retakePhoto()" x-bind:disabled="photoSubmitting"
+                                class="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-blue-500">
+                            <x-icon name="camera" />
+                            Foto Ulang
+                        </button>
                         <p x-cloak x-show="photoError" x-text="photoError" role="alert" class="mt-2 text-sm text-red-700 dark:text-red-400"></p>
                     </div>
                 </div>

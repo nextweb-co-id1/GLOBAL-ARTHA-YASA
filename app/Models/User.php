@@ -112,6 +112,9 @@ class User extends Authenticatable
         'position',
         'nik',
         'bni_account_number',
+        'payment_provider',
+        'payment_provider_other',
+        'account_holder_name',
         'approval_status',
         'approved_by',
         'approved_at',
@@ -183,7 +186,41 @@ class User extends Authenticatable
     }
 
     /**
-     * Nomor rekening BNI yang disamarkan: bintik + 4 digit terakhir, mis. "••••••7890".
+     * Daftar bank & e-wallet (config/payment_providers.php): kode => [label, type, digits?].
+     *
+     * @return array<string, array{label: string, type: string, digits?: array{0: int, 1: int}}>
+     */
+    public static function paymentProviders(): array
+    {
+        return config('payment_providers', []);
+    }
+
+    /** Nama bank / e-wallet untuk ditampilkan, mis. "BCA", "DANA", atau nama yang diketik ("Lainnya"). */
+    protected function paymentProviderLabel(): Attribute
+    {
+        return Attribute::get(function () {
+            $code = $this->payment_provider;
+            if (blank($code)) {
+                // Data lama tanpa jenis: nomor yang ada adalah BNI.
+                return filled($this->bni_account_number) ? 'BNI' : null;
+            }
+            if ($code === 'lainnya') {
+                return $this->payment_provider_other ?: 'Lainnya';
+            }
+
+            return self::paymentProviders()[$code]['label'] ?? strtoupper($code);
+        });
+    }
+
+    /** "bank" | "ewallet" | "other" | null. */
+    protected function paymentProviderType(): Attribute
+    {
+        return Attribute::get(fn () => self::paymentProviders()[$this->payment_provider ?: 'bni']['type'] ?? null);
+    }
+
+    /**
+     * Nomor rekening / akun e-wallet yang disamarkan: bintik + 4 karakter terakhir, mis. "••••••7890".
+     * (Nama kolom bni_account_number historis; isinya nomor untuk bank / e-wallet mana pun.)
      */
     protected function bniAccountMasked(): Attribute
     {

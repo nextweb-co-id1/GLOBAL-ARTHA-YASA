@@ -70,7 +70,7 @@
 
                     <div class="min-w-0">
                         <x-input-label for="sequence" value="Urutan kunjungan" />
-                        <x-text-input id="sequence" name="sequence" type="number" min="1" max="999" inputmode="numeric" class="mt-1.5 block w-full"
+                        <x-text-input id="sequence" name="sequence" type="text" data-min="1" data-max="999" inputmode="numeric" data-angka class="mt-1.5 block w-full"
                                       :value="old('sequence', $task->sequence)" />
                         <x-input-error :messages="$errors->get('sequence')" class="mt-1.5" />
                     </div>

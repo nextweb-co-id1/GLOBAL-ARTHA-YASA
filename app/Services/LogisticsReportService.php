@@ -27,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  * Periode & label memakai aturan yang sama dengan Dashboard (MasterDashboardService::filters).
  * Tanggal di DB (created_at) disimpan UTC; batas periode dihitung per hari Asia/Jakarta.
  *
- * TODO (dibuat bersama fitur pengiriman): bagian pengiriman yang menunggu konfirmasi klien.
+ * Pengiriman (dokumen alur: "Laporan logistik berupa pengiriman dan input data Stok") = barang keluar
+ * dari stok area ke outlet: order terverifikasi & titip konsinyasi tervalidasi, per dokumen (shipments()).
  */
 class LogisticsReportService
 {
@@ -321,6 +322,66 @@ class LogisticsReportService
             ->orderByDesc('id')
             ->limit(self::STOCK_REQUEST_LIMIT)
             ->get();
+    }
+
+    // =========================================================================
+    // PENGIRIMAN (barang keluar ke outlet, per dokumen)
+    // =========================================================================
+
+    public const SHIPMENT_LIMIT = 15;
+
+    /**
+     * Pengiriman di periode (dan area): mutasi keluar (order, titip konsinyasi) dikelompokkan per
+     * dokumen sumber, terbaru dulu, maks. SHIPMENT_LIMIT. Total dihitung dari seluruh periode.
+     *
+     * @return array{rows: list<array{date: \Carbon\CarbonInterface, type: string, type_label: string, number: string, outlet: ?string, area: ?string, sku_count: int, quantity: int}>, documents: int, quantity: int}
+     */
+    public function shipments(Carbon $from, Carbon $to, ?int $areaId): array
+    {
+        $range = self::utcRange($from, $to);
+        $types = array_map(fn (StockMovementType $t) => $t->value, self::OUT_TYPES);
+        $base = fn () => $this->movements($range, $areaId)
+            ->whereIn('type', $types)
+            ->whereNotNull('reference_id');
+
+        $totals = DB::query()->fromSub(
+            $base()->selectRaw('reference_type, reference_id, SUM(ABS(quantity)) as qty')->groupBy('reference_type', 'reference_id'),
+            't'
+        )->selectRaw('COUNT(*) as documents, COALESCE(SUM(qty), 0) as quantity')->first();
+
+        $groups = $base()
+            ->selectRaw('reference_type, reference_id, type, area_id, MAX(created_at) as shipped_at,
+                COUNT(DISTINCT product_id) as sku_count, SUM(ABS(quantity)) as qty')
+            ->groupBy('reference_type', 'reference_id', 'type', 'area_id')
+            ->orderByDesc('shipped_at')
+            ->limit(self::SHIPMENT_LIMIT)
+            ->get();
+
+        $orders = Order::query()->with('outlet:id,name')
+            ->whereIn('id', $groups->where('type', StockMovementType::Order->value)->pluck('reference_id'))
+            ->get(['id', 'number', 'outlet_id'])->keyBy('id');
+        $documents = ConsignmentDocument::query()->with('outlet:id,name')
+            ->whereIn('id', $groups->where('type', StockMovementType::KonsinyasiTitip->value)->pluck('reference_id'))
+            ->get(['id', 'number', 'outlet_id'])->keyBy('id');
+        $areaNames = Area::query()->whereIn('id', $groups->pluck('area_id')->unique())->pluck('name', 'id');
+
+        $rows = $groups->map(function (object $g) use ($orders, $documents, $areaNames) {
+            $isOrder = $g->type === StockMovementType::Order->value;
+            $ref = $isOrder ? $orders->get($g->reference_id) : $documents->get($g->reference_id);
+
+            return [
+                'date' => Carbon::parse($g->shipped_at, 'UTC')->timezone('Asia/Jakarta'),
+                'type' => $g->type,
+                'type_label' => $isOrder ? 'Order' : 'Titip konsinyasi',
+                'number' => $ref?->number ?? '#'.$g->reference_id,
+                'outlet' => $ref?->outlet?->name,
+                'area' => $areaNames[$g->area_id] ?? null,
+                'sku_count' => (int) $g->sku_count,
+                'quantity' => (int) $g->qty,
+            ];
+        })->values()->all();
+
+        return ['rows' => $rows, 'documents' => (int) ($totals->documents ?? 0), 'quantity' => (int) ($totals->quantity ?? 0)];
     }
 
     // =========================================================================

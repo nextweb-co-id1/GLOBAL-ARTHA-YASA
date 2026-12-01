@@ -34,8 +34,8 @@ class ConsignmentReportService
         'detail' => 'Detail transaksi',
     ];
 
-    public const INFO_NOTE = 'Modul Kasir belum tersedia. Untuk saat ini piutang berasal dari konsinyasi: '
-        .'total lapor terjual tervalidasi dikurangi pembayaran konsinyasi tervalidasi.';
+    public const INFO_NOTE = 'Piutang berasal dari konsinyasi (dokumen alur: konsinyasi yang belum dibayar menjadi piutang): '
+        .'total lapor terjual tervalidasi dikurangi pembayaran konsinyasi tervalidasi (termasuk pelunasan lewat Kasir).';
 
     public function __construct(private MasterDashboardService $dashboard) {}
 
@@ -208,7 +208,12 @@ class ConsignmentReportService
      */
     public function receivableInfo(array $filters): array
     {
-        $outlet = $filters['outlet'] !== null ? Outlet::withTrashed()->find($filters['outlet']) : null;
+        // Nama outlet di sheet Info hanya bila outlet ada di area yang boleh dilihat (ASM: area-nya sendiri).
+        $outlet = $filters['outlet'] !== null
+            ? Outlet::withTrashed()
+                ->when(($filters['scope'] ?? null) !== null, fn ($q) => $q->whereIn('area_id', $filters['scope']))
+                ->find($filters['outlet'])
+            : null;
         $rows = [
             ['Laporan', 'Lap. Piutang · '.self::RECEIVABLE_KINDS[$filters['kind']]],
             ['Sumber', 'Konsinyasi (lapor terjual & pembayaran berstatus tervalidasi)'],

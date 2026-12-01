@@ -65,7 +65,7 @@
                     </div>
 
                     <div class="min-w-0 md:col-span-2">
-                        <x-input-label for="attachment">Lampiran <span class="font-normal text-slate-500 dark:text-slate-400" x-text="type === 'sakit' ? '(surat dokter, disarankan)' : '(opsional)'">(opsional)</span></x-input-label>
+                        <x-input-label for="attachment">Lampiran <span class="font-normal text-slate-500 dark:text-slate-400" x-text="type === 'sakit' ? '(surat dokter / foto, wajib)' : '(opsional)'">(opsional)</span></x-input-label>
                         <input id="attachment" name="attachment" type="file" accept="image/*,application/pdf"
                                class="mt-1.5 block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-blue-800 hover:file:bg-blue-100 dark:text-slate-300 dark:file:bg-slate-800 dark:file:text-slate-100">
                         <p class="{{ $hint }}">JPG, PNG, WEBP, atau PDF, maks. 5 MB.</p>

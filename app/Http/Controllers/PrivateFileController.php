@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Attendance;
 use App\Models\LeaveRequest;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -25,8 +26,10 @@ class PrivateFileController extends Controller
         abort_unless($user && filled($path) && is_string($path), 404);
         abort_if(str_contains($path, '..') || str_starts_with($path, '/') || str_contains($path, '\\'), 404);
 
-        $leave = LeaveRequest::query()->with('user')->where('attachment_path', $path)->first();
-        abort_unless($leave && $this->canView($user, $leave), 404);
+        // Pemilik file: lampiran cuti/sakit/izin, atau bukti terlambat absensi.
+        $owner = LeaveRequest::query()->with('user')->where('attachment_path', $path)->first()?->user
+            ?? Attendance::query()->with('user')->where('late_proof_path', $path)->first()?->user;
+        abort_unless($owner && $this->canView($user, $owner), 404);
 
         $disk = Storage::disk('private');
         abort_unless($disk->exists($path), 404);
@@ -38,12 +41,13 @@ class PrivateFileController extends Controller
         ]);
     }
 
-    private function canView(User $user, LeaveRequest $leave): bool
+    /** Boleh dibuka oleh pemilik, Master, atau ASM atasan pemilik. */
+    private function canView(User $user, User $owner): bool
     {
-        if ($leave->user_id === $user->id || $user->isMaster()) {
+        if ((int) $owner->id === (int) $user->id || $user->isMaster()) {
             return true;
         }
 
-        return $user->isAsm() && $leave->user && (int) $leave->user->asm_id === (int) $user->id;
+        return $user->isAsm() && (int) $owner->asm_id === (int) $user->id;
     }
 }

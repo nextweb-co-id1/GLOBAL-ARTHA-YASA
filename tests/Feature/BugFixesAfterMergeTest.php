@@ -143,4 +143,29 @@ class BugFixesAfterMergeTest extends TestCase
         $this->actingAs($sales)->get(route('sales.schedules.index', ['tanggal' => '2026-13-45']))->assertOk();
         $this->actingAs($sales)->get(route('sales.schedules.index', ['tanggal' => 'abc']))->assertOk();
     }
+
+    public function test_attendance_time_is_stored_utc_and_shown_in_wib(): void
+    {
+        // setUp: hari ini 07.30 WIB. Dulu tersimpan jam dinding WIB -> tampil 14.30 (+7 jam).
+        $sales = User::factory()->withArea(Area::factory()->create())->create();
+        $this->actingAs($sales)->post(route('sales.attendance.check-in'), $this->payload())->assertSessionHasNoErrors();
+
+        $attendance = Attendance::where('user_id', $sales->id)->sole();
+        $this->assertSame('00:30', substr($attendance->getRawOriginal('check_in_at'), 11, 5));
+        $this->assertSame('07.30', Attendance::time($attendance->check_in_at));
+        $this->assertFalse($attendance->is_late);
+        $this->actingAs($sales)->get(route('sales.attendance.index'))->assertSee('07.30 WIB');
+    }
+
+    public function test_pushed_page_scripts_are_rendered_by_layout(): void
+    {
+        // Dulu layout tidak punya @stack('scripts'): form cuti ASM (leaveForm) & peta detail absensi mati.
+        $asm = User::factory()->asm()->create();
+        $this->actingAs($asm)->get(route('asm.pengajuan.create'))->assertOk()->assertSee('function leaveForm()', false);
+
+        $sales = User::factory()->withArea(Area::factory()->create())->create();
+        $this->actingAs($sales)->post(route('sales.attendance.check-in'), $this->payload());
+        $attendance = Attendance::where('user_id', $sales->id)->sole();
+        $this->actingAs($sales)->get(route('sales.attendance.show', $attendance))->assertOk()->assertSee('leaflet.js', false);
+    }
 }

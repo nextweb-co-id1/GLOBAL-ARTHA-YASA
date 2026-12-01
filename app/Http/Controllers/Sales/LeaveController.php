@@ -70,8 +70,11 @@ class LeaveController extends Controller
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d'],
             'reason' => ['required', 'string', 'min:5', 'max:1000'],
-            'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
+            // Sakit wajib bukti (surat dokter / foto); izin & cuti opsional.
+            'attachment' => ['nullable', 'required_if:type,'.LeaveType::Sakit->value, 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
+            'from' => ['nullable', 'in:attendance'],
         ], [
+            'attachment.required_if' => 'Bukti sakit (surat dokter / foto) wajib dilampirkan.',
             'type.required' => 'Pilih jenis pengajuan.',
             'type.in' => 'Jenis pengajuan tidak valid.',
             'start_date.required' => 'Tanggal mulai wajib diisi.',
@@ -89,8 +92,14 @@ class LeaveController extends Controller
             $data['reason'], $request->file('attachment'),
         );
 
-        return redirect()->route('sales.leaves.show', $leave)
-            ->with('success', 'Pengajuan '.mb_strtolower($leave->typeLabel()).' terkirim. Menunggu persetujuan ASM.');
+        $message = 'Pengajuan '.mb_strtolower($leave->typeLabel()).' terkirim. Menunggu persetujuan ASM.';
+
+        // Diajukan dari halaman Absensi: kembali ke sana.
+        if (($data['from'] ?? null) === 'attendance') {
+            return redirect()->route('sales.attendance.index')->with('success', $message);
+        }
+
+        return redirect()->route('sales.leaves.show', $leave)->with('success', $message);
     }
 
     public function show(Request $request, LeaveRequest $leave): View

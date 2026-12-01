@@ -51,6 +51,8 @@ class SalesAttendanceTest extends TestCase
             'photo' => UploadedFile::fake()->image($name),
             'latitude' => -6.200000,
             'longitude' => 106.816666,
+            // Diabaikan bila tepat waktu; wajib bila terlambat.
+            'late_reason' => 'Macet di jalan raya.',
         ];
     }
 
@@ -94,7 +96,8 @@ class SalesAttendanceTest extends TestCase
         $this->actingAs($this->sales)
             ->get(route('sales.attendance.index'))
             ->assertOk()
-            ->assertSee('Absen pagi sekarang')
+            ->assertSee('Absen Datang')->assertSee('Absen Pulang')->assertSee('Sakit')->assertSee('Izin')
+            ->assertSee("openPhotoDialog(\$el, 'in')")
             ->assertViewHas('area', fn ($area) => $area?->id === $this->sales->area_id);
     }
 
@@ -211,7 +214,8 @@ class SalesAttendanceTest extends TestCase
         $this->actingAs($this->sales)->get(route('sales.attendance.index'))
             ->assertOk()
             ->assertSee('Tidak perlu absen')
-            ->assertDontSee('Absen pagi sekarang');
+            ->assertDontSee("openPhotoDialog(\$el, 'in')")
+            ->assertDontSee("openLeaveDialog(\$el, 'sakit')");
 
         $this->checkIn()
             ->assertRedirect(route('sales.attendance.index'))
@@ -284,7 +288,7 @@ class SalesAttendanceTest extends TestCase
         $this->actingAs($this->sales)
             ->get(route('sales.attendance.index'))
             ->assertOk()
-            ->assertSee('Absen sore sekarang')
+            ->assertSee("openPhotoDialog(\$el, 'out')")
             ->assertSee('Riwayat 7 Hari Terakhir')
             ->assertViewHas('myAttendance', fn ($a) => $a?->user_id === $this->sales->id)
             ->assertViewHas('myHistory', fn ($h) => $h->count() === 1);
@@ -302,6 +306,98 @@ class SalesAttendanceTest extends TestCase
         $attendance = Attendance::where('user_id', $this->sales->id)->first();
         $this->assertSame('terlambat', $attendance->check_in_status);
         $this->assertEquals(10, $attendance->late_minutes);
+    }
+
+    // Terlambat: alasan wajib, bukti opsional --------------------------------
+
+    public function test_late_check_in_without_reason_is_rejected(): void
+    {
+        Storage::fake('public');
+        app(SettingService::class)->setMany(['attendance_start_time' => '08:00', 'attendance_late_tolerance' => '0']);
+        $this->freeze(9, 20, 0);
+
+        $payload = $this->payload();
+        unset($payload['late_reason']);
+
+        $this->actingAs($this->sales)->post(route('sales.attendance.check-in'), $payload)
+            ->assertRedirect(route('sales.attendance.index'))
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'terlambat 1 jam 20 menit') && str_contains($m, 'Alasan terlambat wajib'));
+
+        $this->assertDatabaseCount('attendances', 0);
+    }
+
+    public function test_late_check_in_saves_reason_and_proof(): void
+    {
+        Storage::fake('public');
+        Storage::fake('private');
+        app(SettingService::class)->setMany(['attendance_start_time' => '08:00', 'attendance_late_tolerance' => '0']);
+        $this->freeze(9, 20, 0);
+
+        $this->actingAs($this->sales)->post(route('sales.attendance.check-in'), $this->payload() + [
+            'late_proof' => UploadedFile::fake()->image('ban-bocor.jpg'),
+        ])->assertSessionHas('success', fn ($m) => str_contains($m, 'terlambat 1 jam 20 menit'));
+
+        $attendance = Attendance::where('user_id', $this->sales->id)->firstOrFail();
+        $this->assertSame('Macet di jalan raya.', $attendance->late_reason);
+        $this->assertNotNull($attendance->late_proof_path);
+        Storage::disk('private')->assertExists($attendance->late_proof_path);
+
+        // Pemilik & ASM atasan bisa membuka bukti; Sales lain tidak.
+        $this->actingAs($this->sales)->get($attendance->late_proof_url)->assertOk();
+        $asm = User::factory()->asm()->create();
+        $this->sales->update(['asm_id' => $asm->id]);
+        $this->actingAs($asm)->get($attendance->late_proof_url)->assertOk();
+        $this->actingAs(User::factory()->withArea(Area::factory()->create())->create())->get($attendance->late_proof_url)->assertNotFound();
+
+        $this->actingAs($this->sales)->get(route('sales.attendance.show', $attendance))
+            ->assertOk()->assertSee('Alasan Terlambat')->assertSee('Macet di jalan raya.');
+    }
+
+    public function test_on_time_check_in_ignores_late_reason(): void
+    {
+        Storage::fake('public');
+        app(SettingService::class)->setMany(['attendance_start_time' => '08:00', 'attendance_late_tolerance' => '0']);
+        $this->freeze(7, 45, 0);
+
+        $this->checkIn()->assertSessionHas('success');
+
+        $this->assertDatabaseHas('attendances', ['user_id' => $this->sales->id, 'check_in_status' => 'tepat_waktu', 'late_reason' => null, 'late_proof_path' => null]);
+    }
+
+    // Sakit / izin dari halaman Absensi ---------------------------------------
+
+    public function test_sick_from_attendance_page_requires_proof_and_returns_to_attendance(): void
+    {
+        Storage::fake('private');
+        $today = today('Asia/Jakarta')->toDateString();
+        $base = ['from' => 'attendance', 'type' => 'sakit', 'start_date' => $today, 'end_date' => $today, 'reason' => 'Demam tinggi sejak semalam.'];
+
+        $this->actingAs($this->sales)->from(route('sales.attendance.index'))->post(route('sales.leaves.store'), $base)
+            ->assertRedirect(route('sales.attendance.index'))
+            ->assertSessionHasErrors('attachment');
+        $this->assertDatabaseCount('leave_requests', 0);
+
+        $this->actingAs($this->sales)->post(route('sales.leaves.store'), $base + ['attachment' => UploadedFile::fake()->image('surat-dokter.jpg')])
+            ->assertRedirect(route('sales.attendance.index'))
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'Pengajuan sakit terkirim'));
+
+        $this->assertDatabaseHas('leave_requests', ['user_id' => $this->sales->id, 'type' => 'sakit', 'status' => 'pending']);
+
+        // Halaman Absensi: pengajuan menunggu tampil, tombol sakit/izin dinonaktifkan.
+        $this->actingAs($this->sales)->get(route('sales.attendance.index'))
+            ->assertSee('menunggu persetujuan ASM')
+            ->assertDontSee("openLeaveDialog(\$el, 'sakit')");
+    }
+
+    public function test_permission_from_attendance_page_proof_is_optional(): void
+    {
+        $today = today('Asia/Jakarta')->toDateString();
+
+        $this->actingAs($this->sales)->post(route('sales.leaves.store'), [
+            'from' => 'attendance', 'type' => 'izin', 'start_date' => $today, 'end_date' => $today, 'reason' => 'Mengurus KTP di kecamatan.',
+        ])->assertRedirect(route('sales.attendance.index'))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('leave_requests', ['user_id' => $this->sales->id, 'type' => 'izin', 'attachment_path' => null]);
     }
 
     // Detail ---------------------------------------------------------------

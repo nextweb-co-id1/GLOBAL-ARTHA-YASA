@@ -6,6 +6,8 @@
  *   initial:  { [productId]: qty },                               // old('items') setelah gagal validasi
  * }
  */
+import { parseAngka } from './number-input';
+
 const rupiah = (n) => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 
 const orderForm = (config) => ({
@@ -43,8 +45,9 @@ const orderForm = (config) => ({
     },
 
     clamp(p, value) {
-        const n = parseInt(value, 10);
-        return Math.min(p.stock, Math.max(1, Number.isNaN(n) ? 1 : n));
+        // Nilai bisa bertitik ribuan ("1.000"), jadi ambil digitnya saja.
+        const n = parseAngka(value);
+        return Math.min(p.stock, Math.max(1, n === null ? 1 : n));
     },
 
     step(p, delta) {

@@ -39,6 +39,8 @@ class Attendance extends Model
         'check_in_photo_path',
         'check_in_status',
         'late_minutes',
+        'late_reason',
+        'late_proof_path',
         'check_out_at',
         'check_out_latitude',
         'check_out_longitude',
@@ -115,10 +117,41 @@ class Attendance extends Model
         return Attribute::get(fn () => self::photoUrl($this->check_out_photo_path));
     }
 
+    /** URL bukti terlambat (disk private, lewat private.files.show) atau null. */
+    protected function lateProofUrl(): Attribute
+    {
+        return Attribute::get(fn () => filled($this->late_proof_path) && Storage::disk('private')->exists($this->late_proof_path)
+            ? route('private.files.show', ['path' => $this->late_proof_path])
+            : null);
+    }
+
+    /** Bukti terlambat berupa PDF (ditampilkan sebagai tautan, bukan gambar). */
+    public function lateProofIsPdf(): bool
+    {
+        return str_ends_with(strtolower((string) $this->late_proof_path), '.pdf');
+    }
+
     /** Jam lokal (WIB), mis. "07.45". */
     public static function time(?\DateTimeInterface $at): ?string
     {
         return $at ? Carbon::instance($at)->timezone(self::TIMEZONE)->format('H.i') : null;
+    }
+
+    /**
+     * Durasi keterlambatan dalam jam & menit, mis. 80 -> "1 jam 20 menit", 45 -> "45 menit",
+     * 120 -> "2 jam". 0 atau kurang -> "0 menit".
+     */
+    public static function lateLabel(?int $minutes): string
+    {
+        $minutes = max(0, (int) $minutes);
+        $hours = intdiv($minutes, 60);
+        $rest = $minutes % 60;
+
+        if ($hours === 0) {
+            return $rest.' menit';
+        }
+
+        return $rest === 0 ? $hours.' jam' : $hours.' jam '.$rest.' menit';
     }
 
     /** Link Google Maps untuk koordinat, null bila tidak lengkap. */

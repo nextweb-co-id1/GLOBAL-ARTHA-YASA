@@ -106,8 +106,10 @@ class SalesLeaveTest extends TestCase
             ->post(route('sales.leaves.store'), $data + ['reason' => 'Keperluan pribadi']);
 
         $post(['type' => 'izin', 'start_date' => '2026-11-23', 'end_date' => '2026-11-23'])->assertSessionHasErrors('start_date');
-        $post(['type' => 'sakit', 'start_date' => '2026-11-10', 'end_date' => '2026-11-10'])->assertSessionHasErrors('start_date');
-        $post(['type' => 'sakit', 'start_date' => '2026-11-20', 'end_date' => '2026-11-21'])->assertSessionHasNoErrors();
+        $post(['type' => 'sakit', 'start_date' => '2026-11-10', 'end_date' => '2026-11-10', 'attachment' => \Illuminate\Http\UploadedFile::fake()->image('surat.jpg')])->assertSessionHasErrors('start_date');
+        // Sakit wajib bukti (surat dokter / foto).
+        $post(['type' => 'sakit', 'start_date' => '2026-11-20', 'end_date' => '2026-11-21'])->assertSessionHasErrors('attachment');
+        $post(['type' => 'sakit', 'start_date' => '2026-11-20', 'end_date' => '2026-11-21', 'attachment' => \Illuminate\Http\UploadedFile::fake()->image('surat.jpg')])->assertSessionHasNoErrors();
         $post(['type' => 'cuti', 'start_date' => '2026-11-30', 'end_date' => '2026-11-28'])->assertSessionHasErrors('end_date');
         $post(['type' => 'cuti', 'start_date' => '2026-12-01', 'end_date' => '2027-01-15'])->assertSessionHasErrors('end_date');
         $post(['type' => 'cuti', 'start_date' => '2026-12-01', 'end_date' => '2026-12-03'])->assertSessionHasNoErrors();

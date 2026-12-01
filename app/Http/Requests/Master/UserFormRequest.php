@@ -73,10 +73,27 @@ abstract class UserFormRequest extends FormRequest
             $data['nik'] = $nik === '' ? null : $nik;
         }
 
-        // BNI: buang spasi dan tanda hubung.
+        // Nomor rekening / e-wallet: buang spasi, titik, dan tanda hubung.
         if ($this->has('bni_account_number') && $this->input('bni_account_number') !== null) {
-            $bni = preg_replace('/[\s\-]/', '', (string) $this->input('bni_account_number'));
-            $data['bni_account_number'] = $bni === '' ? null : $bni;
+            $number = preg_replace('/[\s.\-]/', '', (string) $this->input('bni_account_number'));
+            $data['bni_account_number'] = $number === '' ? null : $number;
+        }
+
+        // Bank / e-wallet. Form lama (tanpa pilihan) yang mengirim nomor dianggap BNI.
+        if ($this->has('payment_provider')) {
+            $provider = trim((string) $this->input('payment_provider'));
+            $data['payment_provider'] = $provider === '' ? null : $provider;
+        } elseif (filled($data['bni_account_number'] ?? null)) {
+            $data['payment_provider'] = 'bni';
+        }
+        foreach (['payment_provider_other', 'account_holder_name'] as $field) {
+            if ($this->has($field)) {
+                $value = trim(preg_replace('/\s+/', ' ', (string) $this->input($field)));
+                $data[$field] = $value === '' ? null : $value;
+            }
+        }
+        if (array_key_exists('payment_provider', $data) && $data['payment_provider'] !== 'lainnya') {
+            $data['payment_provider_other'] = null;
         }
 
         // Area kosong -> null (area opsional untuk Logistik).
@@ -110,7 +127,11 @@ abstract class UserFormRequest extends FormRequest
             'nik'                => $isUpdate
                 ? ['nullable', 'regex:/^\d{16}$/']
                 : ['required', 'regex:/^\d{16}$/'],
-            'bni_account_number' => ['nullable', 'regex:/^\d{10}$/'],
+            // Format nomor dicek per bank / e-wallet di after().
+            'bni_account_number' => ['nullable', 'string', 'max:30'],
+            'payment_provider'   => ['nullable', 'string', Rule::in(array_keys(User::paymentProviders()))],
+            'payment_provider_other' => ['nullable', 'required_if:payment_provider,lainnya', 'string', 'max:100'],
+            'account_holder_name' => ['nullable', 'string', 'max:100'],
             'is_active'          => ['boolean'],
         ];
     }
@@ -140,7 +161,67 @@ abstract class UserFormRequest extends FormRequest
                     $validator->errors()->add('nik', 'NIK sudah terdaftar pada pengguna lain.');
                 }
             },
+            fn (Validator $validator) => $this->validatePaymentAccount($validator),
         ];
+    }
+
+    /**
+     * Nomor rekening sesuai jenisnya: bank = angka sejumlah digit bank itu, e-wallet = nomor HP,
+     * lainnya = 4–30 huruf/angka. Nomor diisi tanpa memilih bank / e-wallet -> ditolak.
+     */
+    private function validatePaymentAccount(Validator $validator): void
+    {
+        if ($validator->errors()->hasAny(['bni_account_number', 'payment_provider'])) {
+            return;
+        }
+
+        $number = $this->input('bni_account_number');
+        $code = $this->input('payment_provider');
+        if (blank($number)) {
+            // Ubah: nomor kosong = tidak diubah. Tapi bila jenis bank / e-wallet diganti, nomor lama
+            // (milik bank sebelumnya) tidak boleh dipakai -> wajib isi nomor baru.
+            $existing = $this->managedUser();
+            if ($existing && filled($existing->bni_account_number) && filled($code)
+                && $code !== ($existing->payment_provider ?: 'bni')) {
+                $validator->errors()->add('bni_account_number', 'Bank / e-wallet diganti: isi nomor rekening / akun yang baru.');
+            }
+            // Masih punya nomor tersimpan tetapi pilihan bank dikosongkan.
+            if ($existing && filled($existing->bni_account_number) && $this->has('payment_provider') && blank($code)) {
+                $validator->errors()->add('payment_provider', 'Pilih bank / e-wallet untuk nomor yang tersimpan.');
+            }
+
+            return;
+        }
+        if (blank($code)) {
+            $validator->errors()->add('payment_provider', 'Pilih bank / e-wallet untuk nomor ini.');
+
+            return;
+        }
+
+        $provider = User::paymentProviders()[$code];
+        $label = $code === 'lainnya' ? ($this->input('payment_provider_other') ?: 'lainnya') : $provider['label'];
+        $number = (string) $number;
+
+        $error = match ($provider['type']) {
+            'bank' => (function () use ($provider, $number, $label) {
+                [$min, $max] = $provider['digits'] ?? [6, 20];
+                if (preg_match('/^\d+$/', $number) && strlen($number) >= $min && strlen($number) <= $max) {
+                    return null;
+                }
+
+                return 'Nomor rekening '.$label.' harus terdiri dari '.($min === $max ? $min : $min.'–'.$max).' digit angka.';
+            })(),
+            'ewallet' => preg_match('/^(08|628)\d{8,13}$/', $number)
+                ? null
+                : 'Nomor '.$label.' harus nomor HP yang terdaftar (diawali 08 atau 628, 10–15 digit).',
+            default => preg_match('/^[A-Za-z0-9]{4,30}$/', $number)
+                ? null
+                : 'Nomor rekening / akun harus 4–30 huruf atau angka.',
+        };
+
+        if ($error) {
+            $validator->errors()->add('bni_account_number', $error);
+        }
     }
 
     /**
@@ -176,7 +257,11 @@ abstract class UserFormRequest extends FormRequest
             'position.max'               => 'Jabatan maksimal 50 karakter.',
             'nik.required'               => 'NIK (KTP) wajib diisi.',
             'nik.regex'                  => 'NIK harus terdiri dari 16 digit angka.',
-            'bni_account_number.regex'   => 'Nomor rekening BNI harus terdiri dari 10 digit angka.',
+            'bni_account_number.max'     => 'Nomor rekening / akun maksimal 30 karakter.',
+            'payment_provider.in'        => 'Bank / e-wallet tidak valid.',
+            'payment_provider_other.required_if' => 'Tulis nama bank / e-wallet lainnya.',
+            'payment_provider_other.max' => 'Nama bank / e-wallet maksimal 100 karakter.',
+            'account_holder_name.max'    => 'Nama pemilik rekening maksimal 100 karakter.',
             'is_active.boolean'          => 'Status aktif tidak valid.',
             'password.required'          => 'Password wajib diisi.',
             'password.min'               => 'Password minimal 8 karakter.',
@@ -201,7 +286,10 @@ abstract class UserFormRequest extends FormRequest
             'joined_at'          => 'tanggal gabung',
             'position'           => 'jabatan',
             'nik'                => 'NIK',
-            'bni_account_number' => 'nomor rekening BNI',
+            'bni_account_number' => 'nomor rekening / e-wallet',
+            'payment_provider'   => 'bank / e-wallet',
+            'payment_provider_other' => 'nama bank / e-wallet lainnya',
+            'account_holder_name' => 'nama pemilik rekening',
             'password'           => 'password',
         ];
     }

@@ -98,7 +98,7 @@
                                     <td class="px-5 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">
                                         {{ $row['late_days'] }} hari
                                         @if($row['late_minutes'] > 0)
-                                            <span class="text-xs text-slate-500 dark:text-slate-400">({{ $row['late_minutes'] }} menit)</span>
+                                            <span class="text-xs text-slate-500 dark:text-slate-400">({{ \App\Models\Attendance::lateLabel($row['late_minutes']) }})</span>
                                         @endif
                                     </td>
                                     <td class="px-5 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ $row['absent'] }}</td>

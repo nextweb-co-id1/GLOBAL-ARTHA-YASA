@@ -293,7 +293,7 @@ class ConsignmentDashboardTest extends TestCase
             $this->assertCount(8, $sheet->headings());
 
             $notes = array_column($info->array(), 1, 0);
-            $this->assertStringContainsString('Modul Kasir belum tersedia', $notes['Catatan']);
+            $this->assertStringContainsString('konsinyasi yang belum dibayar menjadi piutang', $notes['Catatan']);
             $this->assertSame('Kota Mojokerto', $notes['Area']);
 
             return true;

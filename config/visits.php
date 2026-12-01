@@ -34,4 +34,11 @@ return [
 
     // Disk privat (storage/app/private); foto hanya lewat route terproteksi.
     'disk' => 'local',
+
+    // MODE TESTING: GPS dummy. Bila true (dan APP_ENV=local), browser tidak memakai GPS asli:
+    // di halaman check-in posisi = titik outlet, di halaman lain = titik default di bawah.
+    // Hanya untuk uji coba di laptop. JANGAN dinyalakan di server produksi.
+    'gps_dummy' => (bool) env('GPS_DUMMY', false),
+    'gps_dummy_lat' => (float) env('GPS_DUMMY_LAT', -7.4726),
+    'gps_dummy_lng' => (float) env('GPS_DUMMY_LNG', 112.4381),
 ];

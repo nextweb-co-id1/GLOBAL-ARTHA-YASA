@@ -407,8 +407,8 @@
 
                             <div class="min-w-0">
                                 <x-input-label for="attendance_late_tolerance" value="Toleransi (menit)" />
-                                <x-text-input id="attendance_late_tolerance" name="attendance_late_tolerance" type="number"
-                                              inputmode="numeric" class="mt-1.5 block w-full" min="0" max="120"
+                                <x-text-input id="attendance_late_tolerance" name="attendance_late_tolerance" type="text"
+                                              inputmode="numeric" data-angka class="mt-1.5 block w-full" data-min="0" data-max="120"
                                               :value="old('attendance_late_tolerance', $settingService->get('attendance_late_tolerance', '0'))"
                                               required aria-describedby="tolerance-hint" />
                                 <p id="tolerance-hint" class="{{ $hint }}">0-120 menit. Toleransi 0 = tanpa toleransi, 10 = terlambat jika absen setelah 08:10.</p>

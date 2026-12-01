@@ -118,15 +118,15 @@
                                 <p class="mt-0.5 flex flex-wrap gap-x-3 text-xs">
                                     <span class="text-slate-500 dark:text-slate-400" x-text="p.sku"></span>
                                     <span class="font-semibold tabular-nums text-slate-700 dark:text-slate-300" x-text="'Harga titip ' + rupiah(p.price)"></span>
-                                    <span class="font-medium tabular-nums" x-bind:class="p.stock < 1 ? 'text-red-700 dark:text-red-400' : 'text-blue-700 dark:text-blue-400'" x-text="'Sisa di outlet: ' + p.stock"></span>
-                                    <span class="tabular-nums text-amber-700 dark:text-amber-400" x-show="p.quantity > p.stock" x-text="'(' + (p.quantity - p.stock) + ' menunggu validasi)'"></span>
+                                    <span class="font-medium tabular-nums" x-bind:class="p.stock < 1 ? 'text-red-700 dark:text-red-400' : 'text-blue-700 dark:text-blue-400'" x-text="'Sisa di outlet: ' + $angka(p.stock)"></span>
+                                    <span class="tabular-nums text-amber-700 dark:text-amber-400" x-show="p.quantity > p.stock" x-text="'(' + $angka(p.quantity - p.stock) + ' menunggu validasi)'"></span>
                                 </p>
 
                                 <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
                                     <div class="flex items-center gap-2" role="group" x-bind:aria-label="'Jumlah ' + p.name">
                                         <button type="button" class="{{ $btnStep }}" x-on:click="step(p, -1)" x-bind:disabled="(qty[p.id] || 0) <= 0" x-bind:aria-label="'Kurangi ' + p.name">−</button>
-                                        <input type="number" inputmode="numeric" min="0" x-bind:max="p.stock" x-bind:value="qty[p.id]" x-bind:disabled="p.stock < 1"
-                                               x-on:change="setQty(p, $event.target.value); $event.target.value = qty[p.id]"
+                                        <input type="text" inputmode="numeric" data-angka x-bind:value="$angka(qty[p.id])" x-bind:disabled="p.stock < 1"
+                                               x-on:change="setQty(p, $event.target.value); $event.target.value = $angka(qty[p.id])"
                                                x-bind:aria-label="'Jumlah {{ $isRetur ? 'retur' : 'terjual' }} ' + p.name"
                                                class="h-11 w-20 rounded-md border-slate-300 bg-white text-center text-base tabular-nums text-slate-900 shadow-sm focus:border-blue-700 focus:ring-blue-700 disabled:cursor-not-allowed dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500">
                                         <button type="button" class="{{ $btnStep }}" x-on:click="step(p, 1)" x-bind:disabled="(qty[p.id] || 0) >= p.stock" x-bind:aria-label="'Tambah ' + p.name">+</button>
@@ -251,7 +251,7 @@
                         <span aria-hidden="true">·</span>
                         <span class="font-semibold tabular-nums text-red-700 dark:text-red-400" x-text="damagedQty + ' unit rusak (nilai ' + rupiah(damagedValue) + ')'">0 unit rusak (nilai Rp 0)</span>
                     @else
-                        <span class="tabular-nums" x-text="count + ' produk · ' + totalQty + ' unit · '">0 produk · 0 unit · </span>
+                        <span class="tabular-nums" x-text="count + ' produk · ' + $angka(totalQty) + ' unit · '">0 produk · 0 unit · </span>
                         <span class="font-bold tabular-nums text-slate-900 dark:text-slate-100" x-text="'Total tagihan ' + rupiah(total)">Total tagihan Rp 0</span>
                     @endif
                     <span class="mt-0.5 block text-xs text-amber-700 dark:text-amber-400">Menunggu validasi ASM; stok konsinyasi dan tagihan berubah setelah divalidasi.</span>

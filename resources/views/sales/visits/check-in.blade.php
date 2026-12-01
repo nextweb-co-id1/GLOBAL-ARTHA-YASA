@@ -28,7 +28,7 @@
 
     <x-page-overlap>
         <form method="POST" action="{{ route('sales.visits.check-in.store', $outlet) }}" enctype="multipart/form-data" novalidate
-              x-data="visitCheckIn(@js($config))" x-on:submit="submit($event)" x-on:pageshow.window="submitting = false"
+              x-data="visitCheckIn(@js($config))" data-gps-dummy-lat="{{ $outlet->latitude }}" data-gps-dummy-lng="{{ $outlet->longitude }}" x-on:submit="submit($event)" x-on:pageshow.window="submitting = false"
               class="space-y-4">
             @csrf
             <input type="hidden" name="latitude" x-bind:value="position ? position.lat.toFixed(7) : ''">

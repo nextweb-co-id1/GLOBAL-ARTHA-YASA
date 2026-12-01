@@ -34,6 +34,7 @@ class LogisticsReportController extends Controller
             'history' => $report->history($filters),
             'submissions' => $report->submissions($filters['from'], $filters['to']),
             'stockRequests' => $report->stockRequests($filters['from'], $filters['to'], $filters['area']),
+            'shipments' => $report->shipments($filters['from'], $filters['to'], $filters['area']),
         ]);
     }
 }
