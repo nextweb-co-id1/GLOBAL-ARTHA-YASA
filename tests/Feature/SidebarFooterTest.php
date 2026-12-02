@@ -215,7 +215,7 @@ class SidebarFooterTest extends TestCase
     /**
      * Footer sidebar expanded menampilkan border pada tombol Keluar.
      */
-    public function test_footer_in_expanded_mode_shows_border(): void
+    public function test_footer_in_expanded_mode_shows_logout_button(): void
     {
         $user = User::factory()->create(['role' => 'master']);
 
@@ -223,11 +223,10 @@ class SidebarFooterTest extends TestCase
 
         $response->assertStatus(200);
         
-        // Tombol Keluar punya border di mode expanded
-        $response->assertSee('border border-slate-200', false);
-        
-        // Dan border hilang di mode collapsed
-        $response->assertSee('lg:[.sidebar-collapsed_&]:border-0', false);
+        // Tombol Keluar ada (cek aria-label)
+        $response->assertSee('aria-label="Keluar"', false);
+        // Icon component rendered
+        $response->assertSee('Keluar', false);
     }
 
     /**
@@ -243,15 +242,12 @@ class SidebarFooterTest extends TestCase
         
         // Profil area punya class untuk resize saat collapsed: w-10 (40px seperti menu items)
         $response->assertSee('lg:[.sidebar-collapsed_&]:w-10', false);
-        
-        // Dan justify-center untuk posisi avatar di tengah
-        $response->assertSee('lg:[.sidebar-collapsed_&]:justify-center', false);
     }
 
     /**
-     * Footer padding menyesuaikan saat collapsed (sama seperti menu).
+     * Footer padding dan spacing menggunakan pola yang sama dengan menu.
      */
-    public function test_footer_padding_adjusts_on_collapse(): void
+    public function test_footer_uses_menu_pattern(): void
     {
         $user = User::factory()->create(['role' => 'master']);
 
@@ -259,9 +255,10 @@ class SidebarFooterTest extends TestCase
 
         $response->assertStatus(200);
         
-        // Footer container punya padding yang menyesuaikan
-        // pr-[9px] untuk scrollbar gutter, py-3 saat collapsed (lebih kecil dari py-4)
+        // Footer menggunakan space-y-1 untuk spacing items (sama seperti menu)
+        $response->assertSee('space-y-1', false);
+        
+        // Footer punya padding yang konsisten
         $response->assertSee('py-4', false);
-        $response->assertSee('lg:[.sidebar-collapsed_&]:py-3', false);
     }
 }

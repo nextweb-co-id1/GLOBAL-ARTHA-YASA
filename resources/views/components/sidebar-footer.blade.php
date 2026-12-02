@@ -38,57 +38,63 @@
     $titleTitle = mb_strlen($title) > 20 ? $title : '';
 @endphp
 
-<div class="shrink-0 border-t border-slate-200 py-4 pl-4 pr-[9px] transition-[padding] duration-200 ease-out motion-reduce:transition-none lg:[.sidebar-collapsed_&]:py-3 dark:border-slate-800">
-    {{-- Profil: avatar + nama + jabatan (collapsed: hanya avatar bulat, sama seperti ikon menu) --}}
-    @if ($profileUrl)
-        <a href="{{ $profileUrl }}"
-           aria-label="Profil: {{ $name }}, {{ $title }}"
-           {!! $tooltip !!}
-           class="flex h-10 items-center gap-3 overflow-hidden rounded-md px-[10px] text-sm transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700 lg:[.sidebar-collapsed_&]:w-10 lg:[.sidebar-collapsed_&]:justify-center lg:[.sidebar-collapsed_&]:px-0 dark:hover:bg-slate-800 dark:focus-visible:ring-blue-500">
-            {{-- Avatar inisial --}}
-            <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-sm font-semibold text-white dark:bg-blue-600"
-                 aria-hidden="true">
-                {{ $initials }}
-            </div>
+<div class="shrink-0 border-t border-slate-200 py-4 pl-4 pr-[9px] dark:border-slate-800">
+    <div class="space-y-1">
+        {{-- Profil: avatar + nama + jabatan (pola SAMA PERSIS dengan menu items) --}}
+        @if ($profileUrl)
+            <a href="{{ $profileUrl }}"
+               aria-label="Profil: {{ $name }}, {{ $title }}"
+               {!! $tooltip !!}
+               class="flex h-10 items-center gap-3 overflow-hidden rounded-md px-[10px] text-sm text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700 lg:[.sidebar-collapsed_&]:w-10 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white dark:focus-visible:ring-blue-500">
+                {{-- Avatar inisial (shrink-0 seperti ikon menu) --}}
+                <span class="shrink-0">
+                    <div class="flex h-5 w-5 items-center justify-center rounded-full bg-blue-700 text-[11px] font-semibold text-white dark:bg-blue-600"
+                         aria-hidden="true">
+                        {{ $initials }}
+                    </div>
+                </span>
 
-            {{-- Nama + jabatan (hilang saat collapsed) --}}
-            <div class="{{ $fadeText }} min-w-0 flex-1 leading-tight">
-                <p class="truncate font-medium text-slate-900 dark:text-slate-100" @if ($nameTitle) title="{{ $nameTitle }}" @endif>
-                    {{ $name }}
-                </p>
-                <p class="truncate text-xs text-slate-500 dark:text-slate-400" @if ($titleTitle) title="{{ $titleTitle }}" @endif>
-                    {{ $title }}
-                </p>
-            </div>
-        </a>
-    @else
-        <div class="flex h-10 items-center gap-3 overflow-hidden px-[10px] lg:[.sidebar-collapsed_&]:justify-center lg:[.sidebar-collapsed_&]:px-0">
-            {{-- Avatar inisial --}}
-            <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-sm font-semibold text-white dark:bg-blue-600"
-                 aria-hidden="true">
-                {{ $initials }}
-            </div>
+                {{-- Nama + jabatan (hilang saat collapsed, sama seperti teks menu) --}}
+                <div class="{{ $fadeText }} min-w-0 flex-1 leading-tight">
+                    <p class="truncate text-sm font-medium" @if ($nameTitle) title="{{ $nameTitle }}" @endif>
+                        {{ $name }}
+                    </p>
+                    <p class="truncate text-xs text-slate-500 dark:text-slate-400" @if ($titleTitle) title="{{ $titleTitle }}" @endif>
+                        {{ $title }}
+                    </p>
+                </div>
+            </a>
+        @else
+            <div class="flex h-10 items-center gap-3 overflow-hidden px-[10px] text-sm lg:[.sidebar-collapsed_&]:w-10">
+                {{-- Avatar inisial --}}
+                <span class="shrink-0">
+                    <div class="flex h-5 w-5 items-center justify-center rounded-full bg-blue-700 text-[11px] font-semibold text-white dark:bg-blue-600"
+                         aria-hidden="true">
+                        {{ $initials }}
+                    </div>
+                </span>
 
-            {{-- Nama + jabatan (hilang saat collapsed) --}}
-            <div class="{{ $fadeText }} min-w-0 flex-1 leading-tight">
-                <p class="truncate font-medium text-slate-900 dark:text-slate-100" @if ($nameTitle) title="{{ $nameTitle }}" @endif>
-                    {{ $name }}
-                </p>
-                <p class="truncate text-xs text-slate-500 dark:text-slate-400" @if ($titleTitle) title="{{ $titleTitle }}" @endif>
-                    {{ $title }}
-                </p>
+                {{-- Nama + jabatan (hilang saat collapsed) --}}
+                <div class="{{ $fadeText }} min-w-0 flex-1 leading-tight text-slate-700 dark:text-slate-300">
+                    <p class="truncate text-sm font-medium" @if ($nameTitle) title="{{ $nameTitle }}" @endif>
+                        {{ $name }}
+                    </p>
+                    <p class="truncate text-xs text-slate-500 dark:text-slate-400" @if ($titleTitle) title="{{ $titleTitle }}" @endif>
+                        {{ $title }}
+                    </p>
+                </div>
             </div>
-        </div>
-    @endif
+        @endif
 
-    {{-- Tombol Keluar (collapsed: hanya ikon bulat seperti ikon menu, tanpa border kotak) --}}
-    <button type="button"
-            aria-label="Keluar"
-            aria-haspopup="dialog"
-            {!! $tooltip !!}
-            x-on:click="hideTip(); $dispatch('open-logout-modal', { trigger: $el })"
-            class="mt-1 flex h-10 w-full items-center gap-3 overflow-hidden rounded-md border border-slate-200 bg-white px-[10px] text-sm font-medium text-red-700 transition-colors hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 lg:[.sidebar-collapsed_&]:w-10 lg:[.sidebar-collapsed_&]:justify-center lg:[.sidebar-collapsed_&]:border-0 lg:[.sidebar-collapsed_&]:bg-transparent lg:[.sidebar-collapsed_&]:px-0 lg:[.sidebar-collapsed_&]:hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950 dark:focus-visible:ring-red-400 dark:focus-visible:ring-offset-slate-900 dark:lg:[.sidebar-collapsed_&]:bg-transparent dark:lg:[.sidebar-collapsed_&]:hover:bg-slate-800">
-        <x-icon name="arrow-left-on-rectangle" class="shrink-0" />
-        <span class="{{ $fadeText }}">Keluar</span>
-    </button>
+        {{-- Tombol Keluar (pola SAMA PERSIS dengan menu items, tapi warna merah) --}}
+        <button type="button"
+                aria-label="Keluar"
+                aria-haspopup="dialog"
+                {!! $tooltip !!}
+                x-on:click="hideTip(); $dispatch('open-logout-modal', { trigger: $el })"
+                class="flex h-10 w-full items-center gap-3 overflow-hidden rounded-md px-[10px] text-sm font-medium text-red-700 transition-colors hover:bg-red-50 hover:text-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-600 lg:[.sidebar-collapsed_&]:w-10 dark:text-red-400 dark:hover:bg-red-950 dark:hover:text-red-300 dark:focus-visible:ring-red-400">
+            <x-icon name="arrow-left-on-rectangle" class="shrink-0" />
+            <span class="{{ $fadeText }}">Keluar</span>
+        </button>
+    </div>
 </div>
