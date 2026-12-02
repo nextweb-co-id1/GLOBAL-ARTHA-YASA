@@ -19,8 +19,8 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="bg-white font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-900 antialiased sm:bg-slate-50 dark:bg-slate-950 dark:text-slate-100">
-        {{-- Background gradient untuk mobile (hanya tampil di <sm) --}}
-        <div class="fixed inset-0 bg-gradient-to-br from-blue-50 via-white to-slate-50 sm:hidden dark:from-slate-900 dark:via-slate-950 dark:to-blue-950" aria-hidden="true"></div>
+        {{-- Background solid blue untuk mobile (sama dengan warna button Masuk: blue-800) --}}
+        <div class="fixed inset-0 bg-blue-800 sm:hidden dark:bg-blue-900" aria-hidden="true"></div>
         
         <div class="flex min-h-[100dvh]">
             @php
