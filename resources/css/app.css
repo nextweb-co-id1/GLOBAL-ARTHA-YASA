@@ -3,20 +3,6 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   Slide up animation untuk card login mobile (bottom sheet effect)
-   ========================================================================== */
-@keyframes slideUp {
-    from {
-        transform: translateY(100%);
-        opacity: 0;
-    }
-    to {
-        transform: translateY(0);
-        opacity: 1;
-    }
-}
-
-/* ==========================================================================
    Scrollbar daftar menu sidebar master: tipis, hanya terlihat saat kursor/fokus
    ada di area menu. scrollbar-gutter stable: ruang scrollbar selalu disisakan,
    jadi ikon tidak bergeser saat scrollbar muncul.

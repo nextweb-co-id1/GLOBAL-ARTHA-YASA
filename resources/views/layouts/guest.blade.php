@@ -77,9 +77,8 @@
                     {{-- Spacer untuk dorong card ke bawah, tapi tidak terlalu banyak --}}
                     <div class="flex-1"></div>
 
-                    {{-- Card login: slide up dari bawah, fit content tanpa scroll --}}
-                    <div class="relative z-10 flex flex-col rounded-t-[32px] bg-white px-6 pb-8 pt-8 shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.08)] dark:bg-slate-900 dark:shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.3)]"
-                         style="animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);">
+                    {{-- Card login: bottom sheet tanpa animation (smooth load tanpa jump) --}}
+                    <div class="relative z-10 flex flex-col rounded-t-[32px] bg-white px-6 pb-8 pt-8 shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.08)] dark:bg-slate-900 dark:shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.3)]">
                         
                         @isset($title)
                             <h2 class="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{{ $title }}</h2>
