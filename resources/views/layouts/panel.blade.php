@@ -265,15 +265,8 @@
                 @endforeach
             </nav>
 
-            {{-- Footer: tombol keluar (saat diciutkan hanya ikon, 40x40). Membuka konfirmasi <x-logout-modal>. --}}
-            <div class="shrink-0 border-t border-slate-200 py-4 pl-4 pr-[15px] dark:border-slate-800">
-                    <button type="button" aria-label="Keluar" aria-haspopup="dialog" {!! $tooltip !!}
-                            x-on:click="hideTip(); $dispatch('open-logout-modal', { trigger: $el })"
-                            class="flex h-10 w-full items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-sm font-medium text-red-700 transition-colors hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950 dark:focus-visible:ring-red-400 dark:focus-visible:ring-offset-slate-900">
-                        <x-icon name="arrow-left-on-rectangle" />
-                        <span class="ml-2 max-w-[6rem] overflow-hidden whitespace-nowrap transition-[max-width,margin,opacity] duration-200 ease-out motion-reduce:transition-none lg:[.sidebar-collapsed_&]:ml-0 lg:[.sidebar-collapsed_&]:max-w-0 lg:[.sidebar-collapsed_&]:opacity-0">Keluar</span>
-                    </button>
-            </div>
+            {{-- Footer: avatar + nama + jabatan + tombol keluar --}}
+            <x-sidebar-footer :profileUrl="Route::has($panel['profileRoute']) ? route($panel['profileRoute']) : null" />
         </aside>
 
         {{-- Tooltip menu (sidebar diciutkan). Di luar sidebar + position fixed, jadi tidak terpotong. --}}
