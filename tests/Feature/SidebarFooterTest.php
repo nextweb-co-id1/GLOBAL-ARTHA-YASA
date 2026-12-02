@@ -186,4 +186,82 @@ class SidebarFooterTest extends TestCase
         $response->assertSee('aria-label="Keluar"', false);
         $response->assertSee('Keluar', false);
     }
+
+    /**
+     * Footer sidebar collapsed hanya menampilkan avatar dan ikon (tanpa teks).
+     */
+    public function test_footer_in_collapsed_mode_hides_text(): void
+    {
+        $user = User::factory()->create([
+            'role' => 'master',
+            'name' => 'Test User',
+            'position' => 'Test Position',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('master.dashboard'));
+
+        $response->assertStatus(200);
+        
+        // Footer harus punya class untuk mode collapsed (cek salah satu indicator)
+        $response->assertSee('sidebar-collapsed', false);
+        
+        // Avatar tetap ada
+        $response->assertSee('bg-blue-700', false);
+        
+        // Teks punya class fade (opacity transition)
+        $response->assertSee('transition-opacity', false);
+    }
+
+    /**
+     * Footer sidebar expanded menampilkan border pada tombol Keluar.
+     */
+    public function test_footer_in_expanded_mode_shows_border(): void
+    {
+        $user = User::factory()->create(['role' => 'master']);
+
+        $response = $this->actingAs($user)->get(route('master.dashboard'));
+
+        $response->assertStatus(200);
+        
+        // Tombol Keluar punya border di mode expanded
+        $response->assertSee('border border-slate-200', false);
+        
+        // Dan border hilang di mode collapsed
+        $response->assertSee('lg:[.sidebar-collapsed_&]:border-0', false);
+    }
+
+    /**
+     * Footer profil link memiliki class untuk menyempit saat collapsed.
+     */
+    public function test_footer_profile_width_changes_on_collapse(): void
+    {
+        $user = User::factory()->create(['role' => 'master']);
+
+        $response = $this->actingAs($user)->get(route('master.dashboard'));
+
+        $response->assertStatus(200);
+        
+        // Profil area punya class untuk resize saat collapsed: w-10 (40px seperti menu items)
+        $response->assertSee('lg:[.sidebar-collapsed_&]:w-10', false);
+        
+        // Dan justify-center untuk posisi avatar di tengah
+        $response->assertSee('lg:[.sidebar-collapsed_&]:justify-center', false);
+    }
+
+    /**
+     * Footer padding menyesuaikan saat collapsed (sama seperti menu).
+     */
+    public function test_footer_padding_adjusts_on_collapse(): void
+    {
+        $user = User::factory()->create(['role' => 'master']);
+
+        $response = $this->actingAs($user)->get(route('master.dashboard'));
+
+        $response->assertStatus(200);
+        
+        // Footer container punya padding yang menyesuaikan
+        // pr-[9px] untuk scrollbar gutter, py-3 saat collapsed (lebih kecil dari py-4)
+        $response->assertSee('py-4', false);
+        $response->assertSee('lg:[.sidebar-collapsed_&]:py-3', false);
+    }
 }
