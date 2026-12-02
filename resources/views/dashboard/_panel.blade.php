@@ -193,6 +193,11 @@
             </div>
         </section>
 
+        {{-- ================= Grafik Omzet (hanya Master: dikirim Master\DashboardController) ================= --}}
+        @isset($omzetTrend)
+            @include('master.dashboard._omzet-trend')
+        @endisset
+
         {{-- ================= Omzet per SKU & Produk Terlaris ================= --}}
         <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             <section aria-labelledby="panel-sku" class="{{ $card }}">

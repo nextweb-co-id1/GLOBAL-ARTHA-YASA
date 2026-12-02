@@ -25,6 +25,8 @@ class DashboardController extends Controller
             'areas' => $areas,
             'periods' => MasterDashboardService::PERIODS,
             'data' => $dashboard->summary($filters['from'], $filters['to'], $filters['area']),
+            // Grafik omzet hanya di dashboard Master (ASM tidak mengirim ini -> panel tidak tampil).
+            'omzetTrend' => $dashboard->omzetTrend($filters['from'], $filters['to'], $filters['area']),
         ]);
     }
 }
