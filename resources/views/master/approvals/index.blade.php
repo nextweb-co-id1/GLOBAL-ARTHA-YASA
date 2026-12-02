@@ -71,37 +71,21 @@
                     </div>
                     <div class="min-w-0">
                         <x-input-label for="filter-jenis" value="Jenis" />
-                        <input type="text"
-                               id="filter-jenis"
-                               name="jenis"
-                               list="jenis-options"
-                               value="{{ $filters['type'] }}"
-                               placeholder="Semua jenis"
-                               autocomplete="off"
-                               class="mt-1.5 block h-11 w-full rounded-md border-slate-300 shadow-sm transition-colors focus:border-blue-700 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-sm">
-                        <datalist id="jenis-options">
+                        <x-select-input id="filter-jenis" name="jenis" class="mt-1.5 block h-11 w-full">
                             <option value="">Semua</option>
                             @foreach ($handlers as $key => $handler)
-                                <option value="{{ $key }}">{{ $handler->label() }} ({{ $num($pendingCounts[$key] ?? 0) }})</option>
+                                <option value="{{ $key }}" @selected($filters['type'] === $key)>{{ $handler->label() }} ({{ $num($pendingCounts[$key] ?? 0) }})</option>
                             @endforeach
-                        </datalist>
+                        </x-select-input>
                     </div>
                     <div class="min-w-0">
                         <x-input-label for="filter-area" value="Area" />
-                        <input type="text"
-                               id="filter-area"
-                               name="area"
-                               list="area-options"
-                               value="{{ $filters['area'] }}"
-                               placeholder="Semua area"
-                               autocomplete="off"
-                               class="mt-1.5 block h-11 w-full rounded-md border-slate-300 shadow-sm transition-colors focus:border-blue-700 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-sm">
-                        <datalist id="area-options">
+                        <x-select-input id="filter-area" name="area" class="mt-1.5 block h-11 w-full">
                             <option value="">Semua area</option>
                             @foreach ($areas as $area)
-                                <option value="{{ $area->id }}">{{ $area->name }}</option>
+                                <option value="{{ $area->id }}" @selected($filters['area'] === $area->id)>{{ $area->name }}</option>
                             @endforeach
-                        </datalist>
+                        </x-select-input>
                     </div>
                     <x-filter-search class="md:col-span-2" name="q" :value="$filters['q']" label="Cari" placeholder="Nama pengaju atau ringkasan" />
                 </x-filter-bar>
