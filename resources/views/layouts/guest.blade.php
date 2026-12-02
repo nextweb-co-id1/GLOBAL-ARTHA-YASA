@@ -19,6 +19,9 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="bg-white font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-900 antialiased sm:bg-slate-50 dark:bg-slate-950 dark:text-slate-100">
+        {{-- Background gradient untuk mobile (hanya tampil di <sm) --}}
+        <div class="fixed inset-0 bg-gradient-to-br from-blue-50 via-white to-slate-50 sm:hidden dark:from-slate-900 dark:via-slate-950 dark:to-blue-950" aria-hidden="true"></div>
+        
         <div class="flex min-h-[100dvh]">
             @php
                 // Pilihan ilustrasi panel kiri: "login" atau "auth" (default).
@@ -64,31 +67,66 @@
 
             {{-- Area form --}}
             <main class="relative flex flex-1 flex-col">
-                {{-- Pilihan tema: baris atas di mobile, pojok kanan atas di desktop --}}
-                <div class="flex justify-end px-6 pt-4 lg:absolute lg:right-0 lg:top-0 lg:px-8 lg:pt-6">
+                {{-- Pilihan tema: baris atas di mobile (di dalam card), pojok kanan atas di desktop --}}
+                <div class="hidden justify-end px-6 pt-4 sm:flex lg:absolute lg:right-0 lg:top-0 lg:px-8 lg:pt-6">
                     <x-theme-toggle />
                 </div>
 
-                <div class="flex flex-1 items-center justify-center px-6 py-8 lg:px-8 lg:py-16">
+                {{-- Mobile: Background dengan logo di atas, card di bawah --}}
+                <div class="flex flex-1 flex-col sm:hidden">
+                    {{-- Logo & brand di tengah atas --}}
+                    <div class="flex flex-1 items-center justify-center px-6 pb-8 pt-12">
+                        <div class="relative z-10 text-center">
+                            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-lg dark:bg-slate-900">
+                                <x-app-mark class="!h-10 !w-10" />
+                            </div>
+                            <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ $appBrand['name'] }}</h1>
+                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{{ $appBrand['company'] }}</p>
+                        </div>
+                    </div>
+
+                    {{-- Card login: slide up dari bawah --}}
+                    <div class="relative z-10 rounded-t-[32px] bg-white px-6 pb-8 pt-8 shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.08)] dark:bg-slate-900 dark:shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.3)]"
+                         style="animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);">
+                        {{-- Theme toggle di dalam card mobile --}}
+                        <div class="mb-6 flex justify-end">
+                            <x-theme-toggle />
+                        </div>
+
+                        @isset($title)
+                            <h2 class="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{{ $title }}</h2>
+                        @endisset
+
+                        @isset($mobileSubtitle)
+                            <p {{ $mobileSubtitle->attributes->merge(['class' => 'mt-2 text-sm text-slate-500 dark:text-slate-400']) }}>{{ $mobileSubtitle }}</p>
+                        @endisset
+
+                        <div class="{{ isset($title) || isset($subtitle) ? 'mt-6' : '' }}">
+                            {{ $slot }}
+                        </div>
+
+                        <footer class="mt-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                            &copy; {{ date('Y') }} {{ $appBrand['company'] }}
+                        </footer>
+                    </div>
+                </div>
+
+                {{-- Desktop/Tablet: Layout centered seperti sekarang --}}
+                <div class="hidden flex-1 items-center justify-center px-6 py-8 sm:flex lg:px-8 lg:py-16">
                     <div class="w-full max-w-[400px]">
-                        {{-- Identitas (mobile & tablet) --}}
+                        {{-- Identitas (tablet) --}}
                         <div class="mb-6 flex min-w-0 items-center gap-3 lg:hidden">
                             <x-app-mark />
                             <p class="min-w-0 truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{{ $appBrand['name'] }}</p>
                         </div>
 
-                        <div class="sm:rounded-lg sm:border sm:border-slate-200 sm:bg-white sm:p-8 sm:shadow-sm sm:dark:border-slate-800 sm:dark:bg-slate-900 sm:dark:shadow-none">
+                        <div class="rounded-lg border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
                             @isset($title)
                                 <h2 class="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{{ $title }}</h2>
                             @endisset
 
                             @isset($subtitle)
-                                <p @class(['mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400', 'hidden lg:block' => isset($mobileSubtitle)])>{{ $subtitle }}</p>
-                            @endisset
-
-                            {{-- Subjudul versi singkat (satu baris) khusus mobile & tablet --}}
-                            @isset($mobileSubtitle)
-                                <p {{ $mobileSubtitle->attributes->merge(['class' => 'mt-2 text-sm text-slate-500 lg:hidden dark:text-slate-400']) }}>{{ $mobileSubtitle }}</p>
+                                <p class="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{{ $subtitle }}</p>
                             @endisset
 
                             <div class="{{ isset($title) || isset($subtitle) ? 'mt-6 lg:mt-8' : '' }}">
@@ -97,10 +135,6 @@
                         </div>
                     </div>
                 </div>
-
-                <footer class="px-6 pb-6 text-center text-xs text-slate-400 lg:hidden dark:text-slate-400">
-                    &copy; {{ date('Y') }} {{ $appBrand['company'] }}
-                </footer>
             </main>
         </div>
         @stack('scripts')
