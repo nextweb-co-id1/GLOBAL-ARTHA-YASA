@@ -67,32 +67,20 @@
 
             {{-- Area form --}}
             <main class="relative flex flex-1 flex-col">
-                {{-- Pilihan tema: baris atas di mobile (di dalam card), pojok kanan atas di desktop --}}
-                <div class="hidden justify-end px-6 pt-4 sm:flex lg:absolute lg:right-0 lg:top-0 lg:px-8 lg:pt-6">
+                {{-- Pilihan tema: pojok kanan atas (semua breakpoint) --}}
+                <div class="absolute right-4 top-4 z-20 sm:right-6 sm:top-6 lg:right-8 lg:top-8">
                     <x-theme-toggle />
                 </div>
 
-                {{-- Mobile: Background dengan logo di atas, card di bawah --}}
-                <div class="flex flex-1 flex-col sm:hidden">
-                    {{-- Logo & brand di tengah atas --}}
-                    <div class="flex flex-1 items-center justify-center px-6 pb-8 pt-12">
-                        <div class="relative z-10 text-center">
-                            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-lg dark:bg-slate-900">
-                                <x-app-mark class="!h-10 !w-10" />
-                            </div>
-                            <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ $appBrand['name'] }}</h1>
-                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{{ $appBrand['company'] }}</p>
-                        </div>
-                    </div>
+                {{-- Mobile: Card bottom sheet tanpa logo besar --}}
+                <div class="flex min-h-[100dvh] flex-col sm:hidden">
+                    {{-- Spacer untuk dorong card ke bawah, tapi tidak terlalu banyak --}}
+                    <div class="flex-1"></div>
 
-                    {{-- Card login: slide up dari bawah --}}
-                    <div class="relative z-10 rounded-t-[32px] bg-white px-6 pb-8 pt-8 shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.08)] dark:bg-slate-900 dark:shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.3)]"
+                    {{-- Card login: slide up dari bawah, fit content tanpa scroll --}}
+                    <div class="relative z-10 flex flex-col rounded-t-[32px] bg-white px-6 pb-8 pt-8 shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.08)] dark:bg-slate-900 dark:shadow-[0_-4px_24px_-4px_rgba(0,0,0,0.3)]"
                          style="animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);">
-                        {{-- Theme toggle di dalam card mobile --}}
-                        <div class="mb-6 flex justify-end">
-                            <x-theme-toggle />
-                        </div>
-
+                        
                         @isset($title)
                             <h2 class="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{{ $title }}</h2>
                         @endisset
@@ -104,10 +92,6 @@
                         <div class="{{ isset($title) || isset($subtitle) ? 'mt-6' : '' }}">
                             {{ $slot }}
                         </div>
-
-                        <footer class="mt-8 text-center text-xs text-slate-400 dark:text-slate-500">
-                            &copy; {{ date('Y') }} {{ $appBrand['company'] }}
-                        </footer>
                     </div>
                 </div>
 
