@@ -8,6 +8,7 @@ use App\Services\ApprovalInboxService;
 use App\Services\AsmApprovalInboxService;
 use App\Services\MessageService;
 use App\Services\SettingService;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
@@ -30,6 +31,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Set pagination view default untuk seluruh aplikasi
+        Paginator::defaultView('vendor.pagination.app');
+        
         // Parameter {managedUser} di halaman Pengguna (master) hanya menerima akun
         // ASM/Logistik yang belum dihapus (SoftDeletes). Akun master, Sales, atau yang
         // sudah dihapus -> 404.

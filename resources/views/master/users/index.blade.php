@@ -100,41 +100,222 @@
         </x-page-overlap>
 
         {{-- 4. Kartu utama --}}
-        <section aria-label="Daftar pengguna" class="{{ $card }} mt-6 p-4 sm:p-6">
-            {{-- Filter (query string, bisa di-bookmark) --}}
-            <form method="GET" action="{{ route('master.users.index') }}" role="search" aria-label="Filter pengguna"
-                  class="flex flex-wrap items-end gap-3">
-                <div class="w-full min-w-0 lg:max-w-md lg:flex-1">
-                    <x-input-label for="filter-q" value="Cari" />
-                    <x-text-input id="filter-q" type="search" name="q" :value="$filters['q']" class="mt-1.5 block w-full"
-                                  placeholder="Cari nama, username, no HP..." autocomplete="off" />
+        <section aria-label="Daftar pengguna" class="{{ $card }} mt-6 p-4 sm:p-6" 
+                 x-data="{ showFilters: false, filterCount: {{ $hasFilters ? 'true' : 'false' }} }">
+            
+            {{-- Filter --}}
+            <div>
+                {{-- Desktop: Satu baris rapi --}}
+                <form method="GET" action="{{ route('master.users.index') }}" role="search" aria-label="Filter pengguna"
+                      class="hidden items-center gap-3 lg:flex">
+                    {{-- Pencarian dengan icon kaca pembesar --}}
+                    <div class="relative flex-1">
+                        <label for="filter-q-desktop" class="sr-only">Cari pengguna</label>
+                        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                            <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                        </div>
+                        <input type="search" id="filter-q-desktop" name="q" value="{{ $filters['q'] }}"
+                               class="block h-10 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-900 placeholder-slate-500 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                               placeholder="Cari nama, username, no HP..."
+                               autocomplete="off" />
+                    </div>
+
+                    {{-- Dropdown Role --}}
+                    <div class="w-40">
+                        <label for="filter-role-desktop" class="sr-only">Role</label>
+                        <select id="filter-role-desktop" name="role" 
+                                class="block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                onchange="this.form.submit()">
+                            <option value="">Semua role</option>
+                            <option value="asm" @selected($filters['role'] === 'asm')>ASM</option>
+                            <option value="logistik" @selected($filters['role'] === 'logistik')>Logistik</option>
+                        </select>
+                    </div>
+
+                    {{-- Dropdown Area (jika ada filter dari halaman area) --}}
+                    @if ($filters['area'] !== '' || isset($areaOptions))
+                        <div class="w-40">
+                            <label for="filter-area-desktop" class="sr-only">Area</label>
+                            <select id="filter-area-desktop" name="area"
+                                    class="block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                    onchange="this.form.submit()">
+                                <option value="">Semua area</option>
+                                @foreach ($areaOptions ?? [] as $area)
+                                    <option value="{{ $area->id }}" @selected($filters['area'] == $area->id)>{{ $area->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
+
+                    {{-- Dropdown Status --}}
+                    <div class="w-40">
+                        <label for="filter-status-desktop" class="sr-only">Status</label>
+                        <select id="filter-status-desktop" name="status"
+                                class="block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                onchange="this.form.submit()">
+                            <option value="">Semua status</option>
+                            <option value="aktif" @selected($filters['status'] === 'aktif')>Aktif</option>
+                            <option value="nonaktif" @selected($filters['status'] === 'nonaktif')>Nonaktif</option>
+                        </select>
+                    </div>
+
+                    {{-- Tombol Atur Ulang (hanya tampil jika ada filter aktif) --}}
+                    @if ($hasFilters)
+                        <a href="{{ route('master.users.index') }}"
+                           class="inline-flex h-10 items-center px-3 text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:text-slate-300 dark:hover:text-slate-100 dark:focus-visible:ring-blue-500">
+                            Atur ulang
+                        </a>
+                    @endif
+                </form>
+
+                {{-- Tablet: Pencarian full width, dropdown di bawah --}}
+                <form method="GET" action="{{ route('master.users.index') }}" role="search" aria-label="Filter pengguna"
+                      class="hidden space-y-3 md:block lg:hidden">
+                    {{-- Pencarian --}}
+                    <div class="relative">
+                        <label for="filter-q-tablet" class="sr-only">Cari pengguna</label>
+                        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                            <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                        </div>
+                        <input type="search" id="filter-q-tablet" name="q" value="{{ $filters['q'] }}"
+                               class="block h-10 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-900 placeholder-slate-500 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                               placeholder="Cari nama, username, no HP..."
+                               autocomplete="off" />
+                    </div>
+
+                    {{-- Dropdown dalam grid --}}
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        <div>
+                            <label for="filter-role-tablet" class="sr-only">Role</label>
+                            <select id="filter-role-tablet" name="role"
+                                    class="block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                    onchange="this.form.submit()">
+                                <option value="">Semua role</option>
+                                <option value="asm" @selected($filters['role'] === 'asm')>ASM</option>
+                                <option value="logistik" @selected($filters['role'] === 'logistik')>Logistik</option>
+                            </select>
+                        </div>
+                        @if ($filters['area'] !== '' || isset($areaOptions))
+                            <div>
+                                <label for="filter-area-tablet" class="sr-only">Area</label>
+                                <select id="filter-area-tablet" name="area"
+                                        class="block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                        onchange="this.form.submit()">
+                                    <option value="">Semua area</option>
+                                    @foreach ($areaOptions ?? [] as $area)
+                                        <option value="{{ $area->id }}" @selected($filters['area'] == $area->id)>{{ $area->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
+                        <div>
+                            <label for="filter-status-tablet" class="sr-only">Status</label>
+                            <select id="filter-status-tablet" name="status"
+                                    class="block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                    onchange="this.form.submit()">
+                                <option value="">Semua status</option>
+                                <option value="aktif" @selected($filters['status'] === 'aktif')>Aktif</option>
+                                <option value="nonaktif" @selected($filters['status'] === 'nonaktif')>Nonaktif</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    @if ($hasFilters)
+                        <div class="text-center">
+                            <a href="{{ route('master.users.index') }}"
+                               class="inline-flex h-10 items-center px-4 text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:text-slate-300 dark:hover:text-slate-100 dark:focus-visible:ring-blue-500">
+                                Atur ulang filter
+                            </a>
+                        </div>
+                    @endif
+                </form>
+
+                {{-- Mobile: Pencarian + tombol Filter --}}
+                <div class="md:hidden">
+                    <form method="GET" action="{{ route('master.users.index') }}" role="search" aria-label="Cari pengguna">
+                        <div class="relative">
+                            <label for="filter-q-mobile" class="sr-only">Cari pengguna</label>
+                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                                <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                </svg>
+                            </div>
+                            <input type="search" id="filter-q-mobile" name="q" value="{{ $filters['q'] }}"
+                                   class="block h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-900 placeholder-slate-500 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                   placeholder="Cari nama, username, no HP..."
+                                   autocomplete="off" />
+                        </div>
+                    </form>
+
+                    {{-- Tombol Filter --}}
+                    <button type="button" @click="showFilters = !showFilters"
+                            class="mt-3 inline-flex h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-blue-500">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                        </svg>
+                        <span>Filter</span>
+                        @if ($hasFilters)
+                            <span class="text-xs text-slate-500 dark:text-slate-400">({{ collect($filters)->filter(fn($v) => $v !== '')->count() }})</span>
+                        @endif
+                    </button>
+
+                    {{-- Panel filter mobile --}}
+                    <div x-show="showFilters" x-transition class="mt-3 space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                        <form method="GET" action="{{ route('master.users.index') }}" class="space-y-3">
+                            <input type="hidden" name="q" value="{{ $filters['q'] }}">
+                            
+                            <div>
+                                <label for="filter-role-mobile" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Role</label>
+                                <select id="filter-role-mobile" name="role"
+                                        class="mt-1.5 block h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                        onchange="this.form.submit()">
+                                    <option value="">Semua role</option>
+                                    <option value="asm" @selected($filters['role'] === 'asm')>ASM</option>
+                                    <option value="logistik" @selected($filters['role'] === 'logistik')>Logistik</option>
+                                </select>
+                            </div>
+
+                            @if ($filters['area'] !== '' || isset($areaOptions))
+                                <div>
+                                    <label for="filter-area-mobile" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Area</label>
+                                    <select id="filter-area-mobile" name="area"
+                                            class="mt-1.5 block h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                            onchange="this.form.submit()">
+                                        <option value="">Semua area</option>
+                                        @foreach ($areaOptions ?? [] as $area)
+                                            <option value="{{ $area->id }}" @selected($filters['area'] == $area->id)>{{ $area->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            @endif
+
+                            <div>
+                                <label for="filter-status-mobile" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Status</label>
+                                <select id="filter-status-mobile" name="status"
+                                        class="mt-1.5 block h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                        onchange="this.form.submit()">
+                                    <option value="">Semua status</option>
+                                    <option value="aktif" @selected($filters['status'] === 'aktif')>Aktif</option>
+                                    <option value="nonaktif" @selected($filters['status'] === 'nonaktif')>Nonaktif</option>
+                                </select>
+                            </div>
+
+                            @if ($hasFilters)
+                                <div class="text-center pt-2">
+                                    <a href="{{ route('master.users.index') }}"
+                                       class="inline-flex h-11 items-center px-4 text-sm font-medium text-slate-700 hover:text-slate-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:text-slate-300 dark:hover:text-slate-100 dark:focus-visible:ring-blue-500">
+                                        Atur ulang filter
+                                    </a>
+                                </div>
+                            @endif
+                        </form>
+                    </div>
                 </div>
-                <div class="w-[calc(50%-0.375rem)] sm:w-40">
-                    <x-input-label for="filter-role" value="Role" />
-                    <x-select-input id="filter-role" name="role" class="mt-1.5 block w-full">
-                        <option value="">Semua</option>
-                        <option value="asm" @selected($filters['role'] === 'asm')>ASM</option>
-                        <option value="logistik" @selected($filters['role'] === 'logistik')>Logistik</option>
-                    </x-select-input>
-                </div>
-                <div class="w-[calc(50%-0.375rem)] sm:w-40">
-                    <x-input-label for="filter-status" value="Status" />
-                    <x-select-input id="filter-status" name="status" class="mt-1.5 block w-full">
-                        <option value="">Semua</option>
-                        <option value="aktif" @selected($filters['status'] === 'aktif')>Aktif</option>
-                        <option value="nonaktif" @selected($filters['status'] === 'nonaktif')>Nonaktif</option>
-                    </x-select-input>
-                </div>
-                @if ($filters['area'] !== '')
-                    {{-- Filter area (mis. dari halaman Area) tetap terbawa. --}}
-                    <input type="hidden" name="area" value="{{ $filters['area'] }}">
-                @endif
-                <div class="flex w-full items-center gap-3 sm:w-auto">
-                    <button type="submit" class="{{ $btnPrimary }} flex-1 sm:flex-none">Terapkan</button>
-                    <a href="{{ route('master.users.index') }}"
-                       class="inline-flex h-11 flex-1 items-center justify-center rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:flex-none lg:h-10 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 dark:focus-visible:ring-blue-500">Reset</a>
-                </div>
-            </form>
+            </div>
 
             @if ($users->isEmpty())
                 <div class="mt-6 border-t border-slate-200 px-4 py-12 text-center dark:border-slate-800">
@@ -142,9 +323,9 @@
                         <p class="text-sm text-slate-600 dark:text-slate-400">Belum ada akun.</p>
                         <a href="{{ route('master.users.create') }}" class="{{ $btnPrimary }} mt-4">Tambah Pengguna</a>
                     @else
-                        <p class="text-sm text-slate-600 dark:text-slate-400">Tidak ada akun yang cocok dengan filter.</p>
+                        <p class="text-sm text-slate-600 dark:text-slate-400">Tidak ada pengguna yang cocok dengan filter.</p>
                         @if ($hasFilters)
-                            <a href="{{ route('master.users.index') }}" class="{{ $btnOutline }} mt-4">Reset filter</a>
+                            <a href="{{ route('master.users.index') }}" class="{{ $btnOutline }} mt-4">Atur ulang filter</a>
                         @endif
                     @endif
                 </div>
@@ -264,13 +445,12 @@
                     @endforeach
                 </ul>
 
-                {{-- Ringkasan & paginasi --}}
-                <div class="-mx-4 mt-6 space-y-4 border-t border-slate-200 px-4 pt-4 sm:-mx-6 sm:px-6 dark:border-slate-800">
-                    <p class="text-sm text-slate-600 dark:text-slate-400" aria-live="polite">
-                        Menampilkan {{ number_format($users->total(), 0, ',', '.') }} dari {{ number_format($totalUsers, 0, ',', '.') }} pengguna
-                    </p>
-                    {{ $users->onEachSide(1)->links('pagination.master') }}
-                </div>
+                {{-- Paginasi --}}
+                @if ($users->hasPages() || $users->total() > 0)
+                    <div class="-mx-4 mt-6 border-t border-slate-200 px-4 pt-4 sm:-mx-6 sm:px-6 dark:border-slate-800">
+                        {{ $users->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'pengguna']) }}
+                    </div>
+                @endif
             @endif
         </section>
 
