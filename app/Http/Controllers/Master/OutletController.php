@@ -68,7 +68,7 @@ class OutletController extends Controller
             'filters'      => $filters,
             'stats'        => $this->stats(),
             'totalOutlets' => Outlet::count(),
-            'areaOptions'  => Area::orderBy('name')->get(['id', 'name']),
+            'areaOptions'  => Area::orderBy('name')->get(['id', 'name'])->pluck('name', 'id')->all(),
         ]);
     }
 
