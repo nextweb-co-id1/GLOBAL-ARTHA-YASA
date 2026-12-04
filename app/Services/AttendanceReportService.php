@@ -273,11 +273,11 @@ class AttendanceReportService
 
     /**
      * Ubah Collection menjadi LengthAwarePaginator.
-     * Per page: 15 (sama dengan /master/users).
+     * Per page: 10 (untuk pagination muncul lebih cepat).
      */
     private function paginate(Collection $items): LengthAwarePaginator
     {
-        $perPage = 15;
+        $perPage = 10;
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
         $total = $items->count();
         
