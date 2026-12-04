@@ -70,7 +70,7 @@
         </div>
 
         {{-- Nama bank / e-wallet lainnya --}}
-        <div class="min-w-0" x-show="provider === 'lainnya'" @if ($selected !== 'lainnya') style="display: none" @endif>
+        <div class="min-w-0" x-show="provider === 'lainnya'" x-cloak @if ($selected !== 'lainnya') style="display: none" @endif>
             <x-input-label for="payment_provider_other" value="Nama bank / e-wallet" />
             <x-text-input id="payment_provider_other" name="payment_provider_other" type="text" class="mt-1.5 block w-full"
                           :value="old('payment_provider_other', $isCreate ? null : $user->payment_provider_other)"
