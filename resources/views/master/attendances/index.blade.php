@@ -19,8 +19,7 @@
     $muted = 'text-slate-500 dark:text-slate-400';
     $th = 'px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400';
     $link = 'rounded font-medium text-blue-700 hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:text-blue-400 dark:hover:text-blue-300 dark:focus-visible:ring-blue-500';
-    $filterLabel = 'block text-xs font-medium text-blue-100 dark:text-slate-400';
-    $navButton = 'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900';
+    $navButton = 'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:focus-visible:ring-blue-500';
 
     $emerald = 'text-emerald-700 dark:text-emerald-400';
     $amber = 'text-amber-700 dark:text-amber-400';
@@ -39,16 +38,17 @@
     $data = $isDaily ? $daily : $monthly;
     $today = \App\Services\AttendanceStatusService::today();
 
-    // Parameter yang dibawa link tanggal / hapus filter.
-    $base = array_filter([
-        'tampilan' => $filters['view'] === 'harian' ? null : $filters['view'],
-        'area' => $filters['area'],
-        'role' => $filters['role'],
-    ], fn ($v) => filled($v));
-    $withDate = fn (string $date) => $base + ($date === $today ? [] : ['tanggal' => $date]) + array_filter(['q' => $filters['q']]);
-    $periodParams = $isDaily
+    // Filter aktif
+    $hasActiveFilter = filled($filters['q']) || filled($filters['area']) || filled($filters['role']);
+
+    // Parameter base untuk clear filter
+    $base = $periodParams = $isDaily
         ? ($filters['date'] === $today ? [] : ['tanggal' => $filters['date']])
         : ($filters['month'] === substr($today, 0, 7) ? [] : ['bulan' => $filters['month']]);
+    
+    if ($filters['view'] !== 'harian') {
+        $base['tampilan'] = $filters['view'];
+    }
 
     $kpis = $isDaily
         ? [
@@ -71,7 +71,16 @@
         ];
 
     $showEmpty = ! $data['hasData'] || $data['total'] === 0;
-    $summary = 'Menampilkan '.$num($data['rows']->count()).' dari '.$num($data['total']).' pengguna';
+    $summary = $data['rows']->count().' dari '.$num($data['total']).' pengguna';
+    
+    // Format tanggal untuk filter
+    $dateLabel = $isDaily 
+        ? CarbonImmutable::parse($filters['date'])->locale('id')->isoFormat('ddd, D MMM YYYY')
+        : CarbonImmutable::parse($filters['month'].'-01')->locale('id')->isoFormat('MMMM YYYY');
+    
+    $prevDate = $isDaily ? CarbonImmutable::parse($filters['date'])->subDay()->format('Y-m-d') : null;
+    $nextDate = $isDaily ? CarbonImmutable::parse($filters['date'])->addDay()->format('Y-m-d') : null;
+    $isToday = $isDaily && $filters['date'] === $today;
 @endphp
 
 <x-master-layout title="Absensi Pengguna" :flash="false">
@@ -107,92 +116,16 @@
             },
          }"
          x-on:keydown.escape.window="close()">
-    {{-- 1. Header band + filter --}}
+    
+    {{-- 1. Header sederhana (tanpa filter di kanan) --}}
     <x-page-header label="PENGGUNA" title="Absensi Pengguna" subtitle="Pantau kehadiran ASM dan Sales di semua area.">
-        <p class="mt-2 text-xs text-blue-100 dark:text-slate-400" data-testid="filter-label">
-            {{ $isDaily ? $daily['dateLabel'] : 'Rekap '.$monthly['monthLabel'] }}{{ $isDaily && $daily['isToday'] ? ' (hari ini)' : '' }}
-            · {{ $filters['area'] ? $areas->firstWhere('id', $filters['area'])?->name : 'Semua area' }}
-            · {{ $filters['role'] ? $roles[$filters['role']] : 'ASM dan Sales' }}
+        <p class="mt-2 text-sm text-blue-100 dark:text-slate-400">
+            {{ $dateLabel }}{{ $isToday ? ' (hari ini)' : '' }}
         </p>
-
-        <x-slot:actions>
-            <form method="GET" action="{{ route('master.attendances.index') }}" role="search" aria-label="Filter absensi"
-                  x-data="{
-                      view: @js($filters['view']),
-                      submit() { this.$nextTick(() => this.$root.requestSubmit()); },
-                  }"
-                  x-on:submit="$root.querySelectorAll('input[name], select[name]').forEach(el => { if (el.value === '') el.disabled = true; })"
-                  x-on:pageshow.window="$root.querySelectorAll('[name]').forEach(el => el.disabled = false)"
-                  class="grid w-full grid-cols-1 gap-3 sm:w-auto sm:grid-cols-2 sm:items-end">
-                @if (filled($filters['q']))
-                    <input type="hidden" name="q" value="{{ $filters['q'] }}">
-                @endif
-
-                <div class="min-w-0 sm:w-56">
-                    <label for="filter-tampilan" class="{{ $filterLabel }}">Tampilan</label>
-                    <x-select-input id="filter-tampilan" name="tampilan" class="mt-1 block w-full" x-model="view" x-on:change="submit()">
-                        @foreach ($views as $value => $label)
-                            <option value="{{ $value }}" @selected($filters['view'] === $value)>{{ $label }}</option>
-                        @endforeach
-                    </x-select-input>
-                </div>
-
-                @if ($isDaily)
-                    <div class="min-w-0 sm:w-56">
-                        <div class="flex items-baseline justify-between gap-3">
-                            <label for="filter-tanggal" class="{{ $filterLabel }}">Tanggal</label>
-                            @unless ($daily['isToday'])
-                                <a href="{{ route('master.attendances.index', $withDate($today)) }}" class="rounded text-xs font-medium text-white underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white">Hari ini</a>
-                            @endunless
-                        </div>
-                        <div class="mt-1 flex items-center gap-2">
-                            <a href="{{ route('master.attendances.index', $withDate($daily['prevDate'])) }}" class="{{ $navButton }}" aria-label="Hari sebelumnya" title="Hari sebelumnya">
-                                <x-icon name="chevron-left" />
-                            </a>
-                            <x-text-input id="filter-tanggal" type="date" name="tanggal" :value="$filters['date']" class="block h-10 min-w-0 flex-1"
-                                          x-bind:disabled="view !== 'harian'" x-on:change="if ($el.value) submit()" required />
-                            <a href="{{ route('master.attendances.index', $withDate($daily['nextDate'])) }}" class="{{ $navButton }}" aria-label="Hari berikutnya" title="Hari berikutnya">
-                                <x-icon name="chevron-right" />
-                            </a>
-                        </div>
-                    </div>
-                @else
-                    <div class="min-w-0 sm:w-56">
-                        <label for="filter-bulan" class="{{ $filterLabel }}">Bulan</label>
-                        <x-text-input id="filter-bulan" type="month" name="bulan" :value="$filters['month']" :max="substr($today, 0, 7)"
-                                      class="mt-1 block h-10 w-full" x-bind:disabled="view !== 'bulanan'" x-on:change="if ($el.value) submit()" required />
-                    </div>
-                @endif
-
-                <div class="min-w-0 sm:w-56">
-                    <label for="filter-area" class="{{ $filterLabel }}">Area</label>
-                    <x-select-input id="filter-area" name="area" class="mt-1 block w-full" x-on:change="submit()">
-                        <option value="">Semua area</option>
-                        @foreach ($areas as $area)
-                            <option value="{{ $area->id }}" @selected($filters['area'] === $area->id)>{{ $area->name }}</option>
-                        @endforeach
-                    </x-select-input>
-                </div>
-
-                <div class="min-w-0 sm:w-56">
-                    <label for="filter-role" class="{{ $filterLabel }}">Role</label>
-                    <x-select-input id="filter-role" name="role" class="mt-1 block w-full" x-on:change="submit()">
-                        <option value="">Semua</option>
-                        @foreach ($roles as $value => $label)
-                            <option value="{{ $value }}" @selected($filters['role'] === $value)>{{ $label }}</option>
-                        @endforeach
-                    </x-select-input>
-                </div>
-
-                <noscript>
-                    <button type="submit" class="h-11 rounded-lg bg-white px-5 text-sm font-semibold text-blue-900">Terapkan</button>
-                </noscript>
-            </form>
-        </x-slot:actions>
     </x-page-header>
 
-    {{-- 2. Kartu statistik, menimpa header band --}}
-    <x-page-overlap>
+    <x-page-overlap class="space-y-6">
+        {{-- 2. Kartu statistik --}}
         <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             @foreach ($kpis as $kpi)
                 <div class="{{ $card }} min-w-0 p-4 sm:p-5">
@@ -202,50 +135,126 @@
                 </div>
             @endforeach
         </div>
-    </x-page-overlap>
 
-    @if ($isDaily && ! $daily['isWorkDay'])
-        <p class="mt-6 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300" role="status">
-            {{ $daily['isToday'] ? 'Hari ini bukan hari kerja.' : 'Tanggal ini bukan hari kerja.' }}
-        </p>
-    @endif
-
-    {{-- 3. Kartu utama --}}
-    <section aria-labelledby="absensi-title" class="{{ $card }} mt-6">
-        <div class="{{ $cardHeader }}">
-            <h2 id="absensi-title" class="{{ $cardTitle }}">{{ $isDaily ? 'Absensi harian' : 'Rekap '.$monthly['monthLabel'] }}</h2>
-            <p class="{{ $cardDesc }}">
-                @if ($isDaily)
-                    Urut: tidak hadir / belum absen, terlambat, lalu lainnya.
-                @else
-                    Hari kerja {{ $monthly['isCurrentMonth'] ? 'sampai hari ini' : 'dalam bulan ini' }}. Hadir termasuk terlambat. Klik nama untuk melihat detail per hari.
-                @endif
+        @if ($isDaily && ! $daily['isWorkDay'])
+            <p class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300" role="status">
+                {{ $daily['isToday'] ? 'Hari ini bukan hari kerja.' : 'Tanggal ini bukan hari kerja.' }}
             </p>
-        </div>
+        @endif
 
-        @if ($showEmpty)
-            <div class="px-4 py-12 text-center">
-                <p class="text-sm font-medium text-slate-900 dark:text-slate-100">Belum ada data absensi.</p>
-                <p class="mt-1 text-sm {{ $muted }}">Absensi diisi oleh ASM dan Sales lewat aplikasi.</p>
-            </div>
-        @else
-            <div class="border-b border-slate-200 p-4 sm:p-6 dark:border-slate-800">
-                <x-filter-bar :action="route('master.attendances.index')" label="Cari pengguna"
-                              grid="md:grid-cols-2 lg:grid-cols-3"
-                              :hidden="$base + $periodParams"
-                              :active="filled($filters['q'])"
-                              :clear-url="route('master.attendances.index', $base + $periodParams)"
-                              :summary="$summary">
-                    <x-filter-search class="md:col-span-2 lg:col-span-1" name="q" :value="$filters['q']" label="Cari pengguna" placeholder="Nama atau username" />
-                </x-filter-bar>
+        {{-- 3. Filter bar (sama dengan /master/users) --}}
+        <x-filter-bar :action="route('master.attendances.index')" 
+                      label="Filter absensi"
+                      grid="sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6"
+                      :hidden="$base"
+                      :active="$hasActiveFilter"
+                      :clear-url="route('master.attendances.index', $base)"
+                      :summary="$summary"
+                      class="{{ $card }} p-4 sm:p-6">
+            
+            {{-- Kolom pencarian (paling lebar) --}}
+            <x-filter-search class="sm:col-span-2 lg:col-span-2" 
+                             name="q" 
+                             :value="$filters['q']" 
+                             label="Pencarian" 
+                             placeholder="Cari nama atau username" />
+
+            {{-- Tampilan --}}
+            <div>
+                <x-input-label for="filter-tampilan" value="Tampilan" />
+                <x-select-input id="filter-tampilan" name="tampilan" class="mt-1.5 block w-full">
+                    @foreach ($views as $value => $label)
+                        <option value="{{ $value }}" @selected($filters['view'] === $value)>{{ $label }}</option>
+                    @endforeach
+                </x-select-input>
             </div>
 
-            @if ($data['rows']->isEmpty())
+            @if ($isDaily)
+                {{-- Tanggal dengan navigasi --}}
+                <div class="sm:col-span-2 lg:col-span-1">
+                    <x-input-label for="filter-tanggal" value="Tanggal" />
+                    <div class="mt-1.5 flex items-center gap-2">
+                        <a href="{{ route('master.attendances.index', array_merge($base, ['tanggal' => $prevDate])) }}" 
+                           class="{{ $navButton }}" 
+                           aria-label="Hari sebelumnya">
+                            <x-icon name="chevron-left" />
+                        </a>
+                        <x-text-input id="filter-tanggal" 
+                                      type="date" 
+                                      name="tanggal" 
+                                      :value="$filters['date']" 
+                                      class="block min-w-0 flex-1"
+                                      required />
+                        <button type="button"
+                                x-on:click="window.location.href = '{{ route('master.attendances.index', array_merge($base, ['tanggal' => $nextDate])) }}'"
+                                @disabled($nextDate > $today)
+                                class="{{ $navButton }}" 
+                                aria-label="Hari berikutnya">
+                            <x-icon name="chevron-right" />
+                        </button>
+                    </div>
+                </div>
+            @else
+                {{-- Bulan --}}
+                <div>
+                    <x-input-label for="filter-bulan" value="Bulan" />
+                    <x-text-input id="filter-bulan" 
+                                  type="month" 
+                                  name="bulan" 
+                                  :value="$filters['month']" 
+                                  :max="substr($today, 0, 7)"
+                                  class="mt-1.5 block w-full" 
+                                  required />
+                </div>
+            @endif
+
+            {{-- Area --}}
+            <div>
+                <x-input-label for="filter-area" value="Area" />
+                <x-select-input id="filter-area" name="area" class="mt-1.5 block w-full">
+                    <option value="">Semua area</option>
+                    @foreach ($areas as $area)
+                        <option value="{{ $area->id }}" @selected($filters['area'] === $area->id)>{{ $area->name }}</option>
+                    @endforeach
+                </x-select-input>
+            </div>
+
+            {{-- Role --}}
+            <div>
+                <x-input-label for="filter-role" value="Role" />
+                <x-select-input id="filter-role" name="role" class="mt-1.5 block w-full">
+                    <option value="">Semua role</option>
+                    @foreach ($roles as $value => $label)
+                        <option value="{{ $value }}" @selected($filters['role'] === $value)>{{ $label }}</option>
+                    @endforeach
+                </x-select-input>
+            </div>
+        </x-filter-bar>
+
+        {{-- 4. Tabel/list absensi --}}
+        <section aria-labelledby="absensi-title" class="{{ $card }}">
+            <div class="{{ $cardHeader }}">
+                <h2 id="absensi-title" class="{{ $cardTitle }}">{{ $isDaily ? 'Absensi harian' : 'Rekap '.$monthly['monthLabel'] }}</h2>
+                <p class="{{ $cardDesc }}">
+                    @if ($isDaily)
+                        Urut: tidak hadir / belum absen, terlambat, lalu lainnya.
+                    @else
+                        Hari kerja {{ $monthly['isCurrentMonth'] ? 'sampai hari ini' : 'dalam bulan ini' }}. Hadir termasuk terlambat. Klik nama untuk melihat detail per hari.
+                    @endif
+                </p>
+            </div>
+
+            @if ($showEmpty)
+                <div class="px-4 py-12 text-center">
+                    <p class="text-sm font-medium text-slate-900 dark:text-slate-100">Belum ada data absensi.</p>
+                    <p class="mt-1 text-sm {{ $muted }}">Absensi diisi oleh ASM dan Sales lewat aplikasi.</p>
+                </div>
+            @elseif ($data['rows']->isEmpty())
                 <p class="px-4 py-12 text-center text-sm {{ $muted }}">Tidak ada pengguna yang cocok dengan pencarian.</p>
             @elseif ($isDaily)
                 {{-- ================= HARIAN: desktop ================= --}}
-                <div class="hidden overflow-x-auto lg:block">
-                    <table class="w-full min-w-[980px] text-left text-sm" data-testid="daily-table">
+                <div class="hidden overflow-x-auto md:block">
+                    <table class="w-full text-left text-sm" data-testid="daily-table">
                         <thead>
                             <tr class="whitespace-nowrap border-b border-slate-200 dark:border-slate-800">
                                 <th scope="col" class="{{ $th }} pl-5">Nama</th>
@@ -263,10 +272,10 @@
                                 @php $u = $row['user']; @endphp
                                 <tr class="align-top hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                     <td class="min-w-[11rem] py-3 pl-5 pr-3">
-                                        <p class="font-semibold text-slate-900 dark:text-slate-100">{{ $u->name }}</p>
-                                        <p class="text-xs {{ $muted }}">{{ '@'.$u->username }} · {{ $roleLabel($u) }}</p>
+                                        <p class="truncate font-semibold text-slate-900 dark:text-slate-100" title="{{ $u->name }}">{{ $u->name }}</p>
+                                        <p class="truncate text-xs {{ $muted }}" title="{{ '@'.$u->username }} · {{ $roleLabel($u) }}">{{ '@'.$u->username }} · {{ $roleLabel($u) }}</p>
                                     </td>
-                                    <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ $row['area'] ?? '-' }}</td>
+                                    <td class="px-3 py-3 text-slate-700 dark:text-slate-300"><span class="truncate" title="{{ $row['area'] ?? '-' }}">{{ $row['area'] ?? '-' }}</span></td>
                                     <td class="whitespace-nowrap px-3 py-3 font-bold {{ $row['status']->textClass() }}">{{ $row['status']->label() }}</td>
                                     <td class="whitespace-nowrap px-3 py-3 tabular-nums text-slate-700 dark:text-slate-300">
                                         {{ $row['in'] ?? '-' }}
@@ -298,30 +307,34 @@
                     </table>
                 </div>
 
-                {{-- ================= HARIAN: mobile & tablet ================= --}}
-                <ul class="divide-y divide-slate-100 lg:hidden dark:divide-slate-800">
+                {{-- ================= HARIAN: mobile ================= --}}
+                <ul class="divide-y divide-slate-100 md:hidden dark:divide-slate-800">
                     @foreach ($daily['rows'] as $row)
                         @php $u = $row['user']; @endphp
                         <li class="px-5 py-3">
                             <div class="flex items-start justify-between gap-3">
-                                <p class="min-w-0 break-words font-semibold text-slate-900 dark:text-slate-100">{{ $u->name }}</p>
+                                <div class="min-w-0">
+                                    <p class="break-words font-semibold text-slate-900 dark:text-slate-100">{{ $u->name }}</p>
+                                    <p class="mt-0.5 text-sm text-slate-600 dark:text-slate-400">{{ $roleLabel($u) }} · {{ $row['area'] ?? 'Tanpa area' }}</p>
+                                </div>
                                 <span class="shrink-0 text-sm font-bold {{ $row['status']->textClass() }}">{{ $row['status']->label() }}</span>
                             </div>
-                            <p class="mt-0.5 text-sm text-slate-600 dark:text-slate-400">{{ $roleLabel($u) }} · {{ $row['area'] ?? 'Tanpa area' }}</p>
-                            <p class="mt-0.5 text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                            <p class="mt-2 text-sm tabular-nums text-slate-700 dark:text-slate-300">
                                 Masuk {{ $row['in'] ?? '-' }}
                                 @if ($row['attendance']?->check_in_status === 'tepat_waktu')
                                     <span class="font-medium text-emerald-700 dark:text-emerald-400">(Tepat Waktu)</span>
                                 @elseif ($row['attendance']?->check_in_status === 'terlambat')
                                     <span class="font-medium text-red-700 dark:text-red-400">(Terlambat {{ \App\Models\Attendance::lateLabel($row['attendance']->late_minutes) }})</span>
                                 @endif
-                                 – Pulang {{ $row['out'] ?? '-' }}
+                            </p>
+                            <p class="mt-0.5 text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                                Pulang {{ $row['out'] ?? '-' }}
                                 @if ($row['duration'])
                                     <span class="{{ $muted }}">· Durasi {{ $row['duration'] }}</span>
                                 @endif
                             </p>
                             @if ($row['in_map'] || $row['out_map'] || $row['photos'])
-                                <p class="mt-1 flex flex-wrap gap-x-4 text-xs">
+                                <div class="mt-2 flex flex-wrap gap-x-4 text-xs">
                                     @if ($row['in_map'])
                                         <a href="{{ $row['in_map'] }}" target="_blank" rel="noopener" class="{{ $link }} inline-flex min-h-[44px] items-center">Lokasi masuk</a>
                                     @endif
@@ -331,10 +344,10 @@
                                     @if ($row['photos'])
                                         @include('master.attendances._photo-button', ['row' => $row, 'date' => $daily['dateLabel'], 'link' => $link.' inline-flex min-h-[44px] items-center', 'muted' => $muted, 'label' => 'Lihat foto'])
                                     @endif
-                                </p>
+                                </div>
                             @endif
                             @if (filled($row['note']))
-                                <p class="mt-0.5 truncate text-xs {{ $muted }}" title="{{ $row['note'] }}">{{ $row['note'] }}</p>
+                                <p class="mt-1.5 text-xs {{ $muted }}">{{ $row['note'] }}</p>
                             @endif
                         </li>
                     @endforeach
@@ -367,8 +380,8 @@
                     $totals = $monthly['totals'];
                 @endphp
 
-                <div class="hidden overflow-x-auto lg:block">
-                    <table class="w-full min-w-[900px] text-sm" data-testid="monthly-table">
+                <div class="hidden overflow-x-auto md:block">
+                    <table class="w-full text-sm" data-testid="monthly-table">
                         <thead>
                             <tr class="whitespace-nowrap border-b border-slate-200 dark:border-slate-800">
                                 <th scope="col" class="{{ $th }} pl-5 text-left">Nama</th>
@@ -383,10 +396,10 @@
                             @foreach ($monthly['rows'] as $row)
                                 <tr class="align-top hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                     <th scope="row" class="min-w-[11rem] py-3 pl-5 pr-3 text-left font-normal">
-                                        <button type="button" class="{{ $link }} text-left font-semibold" x-on:click="{{ $openDetail($row) }}">{{ $row['user']->name }}</button>
-                                        <p class="text-xs {{ $muted }}">{{ $roleLabel($row['user']) }}</p>
+                                        <button type="button" class="{{ $link }} truncate text-left font-semibold" x-on:click="{{ $openDetail($row) }}" title="{{ $row['user']->name }}">{{ $row['user']->name }}</button>
+                                        <p class="truncate text-xs {{ $muted }}" title="{{ $roleLabel($row['user']) }}">{{ $roleLabel($row['user']) }}</p>
                                     </th>
-                                    <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ $row['area'] ?? '-' }}</td>
+                                    <td class="px-3 py-3 text-slate-700 dark:text-slate-300"><span class="truncate" title="{{ $row['area'] ?? '-' }}">{{ $row['area'] ?? '-' }}</span></td>
                                     @foreach ($cols as $col)
                                         <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">{{ $num($row[$col['key']]) }}</td>
                                     @endforeach
@@ -406,7 +419,7 @@
                     </table>
                 </div>
 
-                <ul class="divide-y divide-slate-100 lg:hidden dark:divide-slate-800">
+                <ul class="divide-y divide-slate-100 md:hidden dark:divide-slate-800">
                     @foreach ([...$monthly['rows']->all(), ['user' => null, 'area' => null] + $totals] as $row)
                         <li class="px-5 py-4">
                             <div class="flex items-start justify-between gap-3">
@@ -432,8 +445,15 @@
                     @endforeach
                 </ul>
             @endif
-        @endif
-    </section>
+
+            {{-- Pagination --}}
+            @unless ($showEmpty || $data['rows']->isEmpty())
+                <div class="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+                    {{ $data['rows']->links('vendor.pagination.app', ['itemLabel' => 'pengguna']) }}
+                </div>
+            @endunless
+        </section>
+    </x-page-overlap>
 
     @include('master.attendances._dialog')
     </div>

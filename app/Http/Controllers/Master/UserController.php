@@ -186,9 +186,13 @@ class UserController extends Controller
     /**
      * Reset password ke default "password" (dari modal konfirmasi di halaman detail).
      */
-    public function resetPasswordDefault(User $managedUser): RedirectResponse
+    public function resetPasswordDefault(Request $request, User $managedUser): RedirectResponse
     {
-        $managedUser->password = 'password'; // di-hash oleh cast 'hashed'
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8'],
+        ]);
+
+        $managedUser->password = $validated['password']; // di-hash oleh cast 'hashed'
         $managedUser->save();
 
         // Password lama tidak boleh tetap dipakai lewat sesi / "ingat saya" yang masih aktif.
@@ -196,7 +200,7 @@ class UserController extends Controller
 
         return redirect()
             ->route('master.users.show', $managedUser)
-            ->with('success', "Password pengguna {$managedUser->username} berhasil direset ke \"password\".");
+            ->with('success', "Password pengguna {$managedUser->username} berhasil direset.");
     }
 
     /**
