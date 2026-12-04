@@ -125,14 +125,18 @@
                           :hidden="['tanpa_lokasi' => $filters['tanpa_lokasi']]">
                 <x-filter-search class="md:col-span-2" name="q" :value="$filters['q']"
                                  placeholder="Nama, kode, pemilik, no HP, atau alamat" />
+                {{-- Area dengan searchable select --}}
                 <div class="min-w-0">
                     <x-input-label for="filter-area" value="Area" />
-                    <x-select-input id="filter-area" name="area" class="mt-1.5 block h-11 w-full">
-                        <option value="">Semua</option>
-                        @foreach ($areaOptions as $areaOpt)
-                            <option value="{{ $areaOpt->id }}" @selected($filters['area'] === (string) $areaOpt->id)>{{ $areaOpt->name }}</option>
-                        @endforeach
-                    </x-select-input>
+                    <x-searchable-select 
+                        id="filter-area"
+                        name="area"
+                        :value="$filters['area']"
+                        :options="$areaOptions"
+                        placeholder="Pilih area"
+                        empty-text="Tidak ada area"
+                        class="mt-1.5"
+                    />
                 </div>
                 <div class="min-w-0">
                     <x-input-label for="filter-status" value="Status order" />

@@ -41,7 +41,17 @@
     // Filter aktif
     $hasActiveFilter = filled($filters['q']) || filled($filters['area']) || filled($filters['role']);
 
-    // Parameter base untuk clear filter
+    // Parameter base untuk navigation (periode + semua filter aktif)
+    $navParams = collect([
+        'tanggal' => $isDaily && $filters['date'] !== $today ? $filters['date'] : null,
+        'bulan' => !$isDaily && $filters['month'] !== substr($today, 0, 7) ? $filters['month'] : null,
+        'tampilan' => $filters['view'] !== 'harian' ? $filters['view'] : null,
+        'q' => filled($filters['q']) ? $filters['q'] : null,
+        'area' => filled($filters['area']) ? $filters['area'] : null,
+        'role' => filled($filters['role']) ? $filters['role'] : null,
+    ])->filter()->all();
+    
+    // Parameter base untuk clear filter (hanya periode)
     $base = $periodParams = $isDaily
         ? ($filters['date'] === $today ? [] : ['tanggal' => $filters['date']])
         : ($filters['month'] === substr($today, 0, 7) ? [] : ['bulan' => $filters['month']]);
@@ -174,7 +184,7 @@
                 <div class="sm:col-span-2 md:col-span-1">
                     <x-input-label for="filter-tanggal" value="Tanggal" />
                     <div class="mt-1.5 flex items-center gap-2">
-                        <a href="{{ route('master.attendances.index', array_merge($base, ['tanggal' => $prevDate])) }}" 
+                        <a href="{{ route('master.attendances.index', array_merge($navParams, ['tanggal' => $prevDate])) }}" 
                            class="{{ $navButton }}" 
                            aria-label="Hari sebelumnya">
                             <x-icon name="chevron-left" />
@@ -186,7 +196,7 @@
                                       class="block min-w-0 flex-1"
                                       required />
                         <button type="button"
-                                x-on:click="window.location.href = '{{ route('master.attendances.index', array_merge($base, ['tanggal' => $nextDate])) }}'"
+                                x-on:click="window.location.href = '{{ route('master.attendances.index', array_merge($navParams, ['tanggal' => $nextDate])) }}'"
                                 @disabled($nextDate > $today)
                                 class="{{ $navButton }}" 
                                 aria-label="Hari berikutnya">

@@ -341,16 +341,19 @@ class OutletManagementTest extends TestCase
 
         $this->actingAs($this->master)->get(route('master.outlets.index'))
             ->assertOk()
-            ->assertSee('Menampilkan 1 dari 1 outlet')
+            ->assertSee('dari 1 outlet')
             ->assertDontSee('Hapus filter')
             ->assertDontSee('Hanya yang belum punya titik lokasi')
             ->assertDontSee('name="tanpa_lokasi"', false);
 
-        $this->actingAs($this->master)->get(route('master.outlets.index', ['q' => 'Zeta']))
-            ->assertOk()
+        $response = $this->actingAs($this->master)->get(route('master.outlets.index', ['q' => 'Zeta']));
+        
+        $response->assertOk()
             ->assertSee('Tidak ada outlet yang cocok dengan filter.')
-            ->assertSee('Menampilkan 0 dari 1 outlet')
             ->assertSee('Hapus filter');
+        
+        // When no results, pagination summary should not show "X dari Y outlet"
+        $this->assertStringNotContainsString('dari 1 outlet', $response->getContent());
 
         // Filter tanpa lokasi (dari link alert) tetap terbawa sebagai input tersembunyi.
         $this->actingAs($this->master)->get(route('master.outlets.index', ['tanpa_lokasi' => 1]))

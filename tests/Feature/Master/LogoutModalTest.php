@@ -68,7 +68,7 @@ class LogoutModalTest extends TestCase
         $html = $this->html();
 
         // Sidebar desktop (terbuka & diciutkan memakai tombol yang sama).
-        $this->assertMatchesRegularExpression('~<button type="button" aria-label="Keluar"[^>]*\$dispatch\(\'open-logout-modal\', \{ trigger: \$el \}\)~s', $html);
+        $this->assertMatchesRegularExpression('~<button type="button"\s+aria-label="Keluar"[^>]*\$dispatch\([\'"]open-logout-modal[\'"],\s*\{\s*trigger:\s*\$el\s*\}\)~s', $html);
         // Sheet "Lainnya": tutup sheet dulu, lalu buka modal; fokus kembali ke tombol Lainnya.
         $this->assertStringContainsString("closeSheet(false); \$dispatch('open-logout-modal', { trigger: \$el, fallback: \$refs.moreButton })", $html);
         // Tidak ada tombol submit logout langsung di luar modal.
