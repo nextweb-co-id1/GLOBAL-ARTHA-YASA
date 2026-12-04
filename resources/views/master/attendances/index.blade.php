@@ -171,7 +171,7 @@
 
             @if ($isDaily)
                 {{-- Tanggal dengan navigasi --}}
-                <div class="sm:col-span-2 lg:col-span-1">
+                <div class="sm:col-span-2 md:col-span-1">
                     <x-input-label for="filter-tanggal" value="Tanggal" />
                     <div class="mt-1.5 flex items-center gap-2">
                         <a href="{{ route('master.attendances.index', array_merge($base, ['tanggal' => $prevDate])) }}" 
@@ -196,7 +196,7 @@
                 </div>
             @else
                 {{-- Bulan --}}
-                <div>
+                <div class="sm:col-span-2 md:col-span-1">
                     <x-input-label for="filter-bulan" value="Bulan" />
                     <x-text-input id="filter-bulan" 
                                   type="month" 
@@ -311,7 +311,8 @@
                 <ul class="divide-y divide-slate-100 md:hidden dark:divide-slate-800">
                     @foreach ($daily['rows'] as $row)
                         @php $u = $row['user']; @endphp
-                        <li class="px-5 py-3">
+                        <li class="px-5 py-4">
+                            {{-- Nama dan Status --}}
                             <div class="flex items-start justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="break-words font-semibold text-slate-900 dark:text-slate-100">{{ $u->name }}</p>
@@ -319,35 +320,58 @@
                                 </div>
                                 <span class="shrink-0 text-sm font-bold {{ $row['status']->textClass() }}">{{ $row['status']->label() }}</span>
                             </div>
-                            <p class="mt-2 text-sm tabular-nums text-slate-700 dark:text-slate-300">
-                                Masuk {{ $row['in'] ?? '-' }}
-                                @if ($row['attendance']?->check_in_status === 'tepat_waktu')
-                                    <span class="font-medium text-emerald-700 dark:text-emerald-400">(Tepat Waktu)</span>
-                                @elseif ($row['attendance']?->check_in_status === 'terlambat')
-                                    <span class="font-medium text-red-700 dark:text-red-400">(Terlambat {{ \App\Models\Attendance::lateLabel($row['attendance']->late_minutes) }})</span>
-                                @endif
-                            </p>
-                            <p class="mt-0.5 text-sm tabular-nums text-slate-700 dark:text-slate-300">
-                                Pulang {{ $row['out'] ?? '-' }}
-                                @if ($row['duration'])
-                                    <span class="{{ $muted }}">· Durasi {{ $row['duration'] }}</span>
-                                @endif
-                            </p>
+                            
+                            {{-- Jam Masuk --}}
+                            <div class="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                                <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Masuk</p>
+                                <p class="mt-1 text-sm tabular-nums text-slate-900 dark:text-slate-100">
+                                    {{ $row['in'] ?? '-' }}
+                                    @if ($row['attendance']?->check_in_status === 'tepat_waktu')
+                                        <span class="ml-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">(Tepat Waktu)</span>
+                                    @elseif ($row['attendance']?->check_in_status === 'terlambat')
+                                        <span class="ml-1 text-xs font-medium text-red-700 dark:text-red-400">(Terlambat {{ \App\Models\Attendance::lateLabel($row['attendance']->late_minutes) }})</span>
+                                    @endif
+                                </p>
+                            </div>
+                            
+                            {{-- Jam Pulang --}}
+                            <div class="mt-2">
+                                <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Pulang</p>
+                                <p class="mt-1 text-sm tabular-nums text-slate-900 dark:text-slate-100">
+                                    {{ $row['out'] ?? '-' }}
+                                    @if ($row['duration'])
+                                        <span class="ml-2 text-xs {{ $muted }}">Durasi {{ $row['duration'] }}</span>
+                                    @endif
+                                </p>
+                            </div>
+                            
+                            {{-- Link Lokasi & Foto --}}
                             @if ($row['in_map'] || $row['out_map'] || $row['photos'])
-                                <div class="mt-2 flex flex-wrap gap-x-4 text-xs">
+                                <div class="mt-3 flex flex-wrap gap-3 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
                                     @if ($row['in_map'])
-                                        <a href="{{ $row['in_map'] }}" target="_blank" rel="noopener" class="{{ $link }} inline-flex min-h-[44px] items-center">Lokasi masuk</a>
+                                        <a href="{{ $row['in_map'] }}" target="_blank" rel="noopener" class="{{ $link }} inline-flex min-h-[44px] items-center">
+                                            <svg class="mr-1 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                            Lokasi masuk
+                                        </a>
                                     @endif
                                     @if ($row['out_map'])
-                                        <a href="{{ $row['out_map'] }}" target="_blank" rel="noopener" class="{{ $link }} inline-flex min-h-[44px] items-center">Lokasi pulang</a>
+                                        <a href="{{ $row['out_map'] }}" target="_blank" rel="noopener" class="{{ $link }} inline-flex min-h-[44px] items-center">
+                                            <svg class="mr-1 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                            Lokasi pulang
+                                        </a>
                                     @endif
                                     @if ($row['photos'])
                                         @include('master.attendances._photo-button', ['row' => $row, 'date' => $daily['dateLabel'], 'link' => $link.' inline-flex min-h-[44px] items-center', 'muted' => $muted, 'label' => 'Lihat foto'])
                                     @endif
                                 </div>
                             @endif
+                            
+                            {{-- Keterangan --}}
                             @if (filled($row['note']))
-                                <p class="mt-1.5 text-xs {{ $muted }}">{{ $row['note'] }}</p>
+                                <div class="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                                    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Keterangan</p>
+                                    <p class="mt-1 text-sm {{ $muted }}">{{ $row['note'] }}</p>
+                                </div>
                             @endif
                         </li>
                     @endforeach
