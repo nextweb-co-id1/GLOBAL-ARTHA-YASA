@@ -35,6 +35,7 @@
         'name' => $user->name,
         'username' => $user->username,
         'statusUrl' => route('master.users.status', $user),
+        'resetUrl' => route('master.users.reset-password', $user),
         'deleteUrl' => route('master.users.destroy', $user),
         'active' => (bool) $user->is_active,
         'activeSales' => $user->role === 'asm' ? (int) $user->active_sales_count : 0,
@@ -347,7 +348,7 @@
                             <button type="button" x-on:click="ask('status', $el)" class="{{ $actionLink }}">
                                 {{ $user->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
                             </button>
-                            <a href="{{ route('master.users.edit', $user) }}#reset-password" class="{{ $actionLink }}">Reset password</a>
+                            <button type="button" x-on:click="ask('reset', $el)" class="{{ $actionLink }}">Reset password</button>
                             <button type="button" x-on:click="ask('delete', $el)" class="{{ $actionDanger }}">Hapus</button>
                         </div>
                     </div>

@@ -88,6 +88,7 @@ Route::prefix('master')
         Route::resource('users', MasterUserController::class)
             ->parameters(['users' => 'managedUser']);
         Route::patch('/users/{managedUser}/status', [MasterUserController::class, 'toggleStatus'])->name('users.status');
+        Route::post('/users/{managedUser}/reset-password', [MasterUserController::class, 'resetPasswordDefault'])->name('users.reset-password');
         Route::put('/users/{managedUser}/password', [MasterUserController::class, 'resetPassword'])->name('users.password');
 
         // Absensi Pengguna: pantau kehadiran ASM & Sales (read-only).

@@ -7,12 +7,26 @@
 --}}
 @php
     $providers = \App\Models\User::paymentProviders();
-    $groups = [
-        'Bank' => array_filter($providers, fn ($p) => $p['type'] === 'bank'),
-        'E-Wallet' => array_filter($providers, fn ($p) => $p['type'] === 'ewallet'),
-    ];
-    // Untuk Alpine: jenis & jumlah digit per kode.
-    $meta = collect($providers)->map(fn ($p) => ['type' => $p['type'], 'label' => $p['label'], 'digits' => $p['digits'] ?? null])->all();
+    
+    // Buat grouped options untuk searchable-select: ['Group' => ['code' => 'label']]
+    $groups = [];
+    $meta = [];
+    
+    foreach ($providers as $code => $data) {
+        // Group by type
+        if ($data['type'] === 'bank') {
+            $groups['Bank'][$code] = $data['label'];
+        } elseif ($data['type'] === 'ewallet') {
+            $groups['E-Wallet'][$code] = $data['label'];
+        }
+        
+        // Meta for Alpine
+        $meta[$code] = [
+            'type' => $data['type'],
+            'label' => $data['label'],
+            'digits' => $data['digits'] ?? null,
+        ];
+    }
 
     $savedProvider = $isCreate ? null : ($user->payment_provider ?: ($user->bni_account_number ? 'bni' : null));
     $selected = old('payment_provider', $savedProvider ?? '');
@@ -54,13 +68,6 @@
                     :options="$groups + ['Tidak ada di daftar' => ['lainnya' => 'Lainnya (tulis sendiri)…']]"
                     :selected="$selected"
                     placeholder="— Tidak ada / belum diisi —"
-                    id="payment_provider"
-                    aria-describedby="provider-hint"
-                />
-            </div>
-            <p id="provider-hint" class="{{ $hint }}">Bank umum, bank digital, bank daerah, atau e-wallet (DANA, GoPay, OVO, ShopeePay, dll.).</p>
-            <x-input-error :messages="$errors->get('payment_provider')" class="mt-1.5" />
-        </div>
                     id="payment_provider"
                     aria-describedby="provider-hint"
                 />

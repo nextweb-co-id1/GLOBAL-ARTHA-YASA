@@ -76,5 +76,31 @@
                 </form>
             </div>
         </template>
+
+        {{-- Reset password --}}
+        <template x-if="mode === 'reset'">
+            <div>
+                <h2 id="confirm-dialog-title" class="text-lg font-semibold text-slate-900 dark:text-slate-100">Reset password</h2>
+                <p id="confirm-dialog-desc" class="mt-2 text-sm text-slate-600 dark:text-slate-400">
+                    Password akun <span class="font-semibold text-slate-900 dark:text-slate-100" x-text="target.username"></span> akan direset ke:
+                </p>
+                <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800">
+                    <p class="text-sm text-slate-500 dark:text-slate-400">Password baru:</p>
+                    <p class="mt-1 font-mono text-base font-semibold text-slate-900 dark:text-slate-100">password</p>
+                </div>
+                <p class="mt-3 text-sm text-slate-600 dark:text-slate-400">
+                    Pengguna harus mengganti password saat login pertama kali.
+                </p>
+
+                <form method="POST" x-bind:action="target.resetUrl" x-on:submit="submitting = true"
+                      class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                    @csrf
+                    <button type="button" data-dialog-cancel x-on:click="close()" class="{{ $dialogOutline }}" x-bind:disabled="submitting">Batal</button>
+                    <button type="submit" x-bind:disabled="submitting"
+                            class="{{ $dialogBtn }} {{ $dialogPrimary }}"
+                            x-text="submitting ? 'Mereset...' : 'Ya, reset password'"></button>
+                </form>
+            </div>
+        </template>
     </div>
 </div>

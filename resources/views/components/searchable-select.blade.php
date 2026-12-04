@@ -184,6 +184,7 @@
     
     {{-- Trigger button (tampilan seperti input) --}}
     <button type="button"
+            id="{{ $id }}"
             x-ref="trigger"
             @click="toggle()"
             @keydown="handleKeydown"

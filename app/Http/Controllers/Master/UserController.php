@@ -184,6 +184,22 @@ class UserController extends Controller
     }
 
     /**
+     * Reset password ke default "password" (dari modal konfirmasi di halaman detail).
+     */
+    public function resetPasswordDefault(User $managedUser): RedirectResponse
+    {
+        $managedUser->password = 'password'; // di-hash oleh cast 'hashed'
+        $managedUser->save();
+
+        // Password lama tidak boleh tetap dipakai lewat sesi / "ingat saya" yang masih aktif.
+        $this->endSessions($managedUser);
+
+        return redirect()
+            ->route('master.users.show', $managedUser)
+            ->with('success', "Password pengguna {$managedUser->username} berhasil direset ke \"password\".");
+    }
+
+    /**
      * Hapus akun (soft delete). Akun tidak tampil lagi dan tidak bisa login,
      * tapi riwayat datanya tetap tersimpan.
      */
