@@ -72,7 +72,7 @@
         <x-page-overlap class="space-y-4">
             @include('master.users._flash')
 
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div class="{{ $card }} p-5">
                     <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Total area</p>
                     <p class="mt-1 text-3xl font-bold tabular-nums text-blue-700 dark:text-blue-400">{{ number_format($stats['total'], 0, ',', '.') }}</p>
@@ -84,28 +84,40 @@
                     <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Bisa dipilih di form</p>
                 </div>
                 <div class="{{ $card }} p-5">
+                    <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Area nonaktif</p>
+                    <p class="mt-1 text-3xl font-bold tabular-nums text-red-700 dark:text-red-400">{{ number_format($stats['inactive'], 0, ',', '.') }}</p>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Tidak digunakan</p>
+                </div>
+                <div class="{{ $card }} p-5">
                     <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Area tanpa ASM</p>
                     <p @class([
                         'mt-1 text-3xl font-bold tabular-nums',
-                        'text-red-700 dark:text-red-400' => $stats['uncovered'] > 0,
+                        'text-amber-700 dark:text-amber-400' => $stats['uncovered'] > 0,
                         'text-slate-700 dark:text-slate-300' => $stats['uncovered'] === 0,
                     ])>{{ number_format($stats['uncovered'], 0, ',', '.') }}</p>
-                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Belum ada rotasi berjalan hari ini</p>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Belum ada rotasi hari ini</p>
                 </div>
             </div>
         </x-page-overlap>
 
         {{-- Kartu utama --}}
         <section aria-label="Daftar area" class="{{ $card }} mt-6 p-4 sm:p-6">
-            {{-- Filter (query string, bisa di-bookmark) --}}
-            <form method="GET" action="{{ route('master.areas.index') }}" role="search" aria-label="Filter area"
-                  class="flex flex-wrap items-end gap-3">
-                <div class="w-full min-w-0 lg:max-w-md lg:flex-1">
-                    <x-input-label for="filter-q" value="Cari" />
+            {{-- Filter dengan component filter-bar --}}
+            <x-filter-bar :action="route('master.areas.index')" 
+                          label="Filter area"
+                          grid="sm:grid-cols-2 md:grid-cols-4"
+                          :active="$hasFilters"
+                          :summary="$areas->isEmpty() ? null : ($areas->total().' dari '.number_format($totalAreas, 0, ',', '.').' area')">
+                
+                {{-- Pencarian --}}
+                <div class="sm:col-span-2">
+                    <x-input-label for="filter-q" value="Cari nama atau kode" />
                     <x-text-input id="filter-q" type="search" name="q" :value="$filters['q']" class="mt-1.5 block w-full"
                                   placeholder="Cari nama atau keterangan area..." autocomplete="off" />
                 </div>
-                <div class="w-full sm:w-40">
+
+                {{-- Status --}}
+                <div>
                     <x-input-label for="filter-status" value="Status" />
                     <x-select-input id="filter-status" name="status" class="mt-1.5 block w-full">
                         <option value="">Semua</option>
@@ -113,12 +125,17 @@
                         <option value="nonaktif" @selected($filters['status'] === 'nonaktif')>Nonaktif</option>
                     </x-select-input>
                 </div>
-                <div class="flex w-full items-center gap-3 sm:w-auto">
-                    <button type="submit" class="{{ $btnPrimary }} flex-1 sm:flex-none">Terapkan</button>
-                    <a href="{{ route('master.areas.index') }}"
-                       class="inline-flex h-11 flex-1 items-center justify-center rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:flex-none lg:h-10 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 dark:focus-visible:ring-blue-500">Reset</a>
+
+                {{-- Penugasan ASM --}}
+                <div>
+                    <x-input-label for="filter-assignment" value="Penugasan" />
+                    <x-select-input id="filter-assignment" name="assignment" class="mt-1.5 block w-full">
+                        <option value="">Semua</option>
+                        <option value="ada_asm" @selected($filters['assignment'] === 'ada_asm')>Ada ASM</option>
+                        <option value="tanpa_asm" @selected($filters['assignment'] === 'tanpa_asm')>Tanpa ASM</option>
+                    </x-select-input>
                 </div>
-            </form>
+            </x-filter-bar>
 
             @if ($areas->isEmpty())
                 <div class="mt-6 border-t border-slate-200 px-4 py-12 text-center dark:border-slate-800">
@@ -229,13 +246,8 @@
                     @endforeach
                 </ul>
 
-                {{-- Ringkasan & paginasi --}}
-                <div class="-mx-4 mt-6 space-y-4 border-t border-slate-200 px-4 pt-4 sm:-mx-6 sm:px-6 dark:border-slate-800">
-                    <p class="text-sm text-slate-600 dark:text-slate-400" aria-live="polite">
-                        Menampilkan {{ number_format($areas->total(), 0, ',', '.') }} dari {{ number_format($totalAreas, 0, ',', '.') }} area
-                    </p>
-                    {{ $areas->onEachSide(1)->links('pagination.master') }}
-                </div>
+                {{-- Ringkasan & paginasi global --}}
+                {{ $areas->onEachSide(1)->links('vendor.pagination.app') }}
             @endif
         </section>
 

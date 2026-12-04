@@ -26,10 +26,72 @@ class TrialSeeder extends Seeder
         $this->command->info('🌱 Mulai seeding data trial...');
         $this->command->newLine();
 
+        // Area HARUS dibuat paling awal karena diperlukan oleh Users
+        $this->seedMasterAreas();
         $this->seedMasterUsers();
 
         $this->command->newLine();
         $this->command->info('✅ Seeding data trial selesai!');
+    }
+
+    /**
+     * Seed data trial untuk halaman List Area Master (/master/areas).
+     * Membuat ±15 area Jawa Timur, 2-3 nonaktif, beberapa tanpa ASM.
+     */
+    private function seedMasterAreas(): void
+    {
+        $this->command->info('📍 Seeding data untuk halaman List Area Master...');
+
+        // Data area Jawa Timur
+        $areasData = [
+            // Area aktif dengan deskripsi
+            ['name' => 'Surabaya Pusat', 'description' => 'Wilayah Surabaya bagian pusat dan sekitarnya', 'is_active' => true],
+            ['name' => 'Surabaya Timur', 'description' => 'Mencakup Rungkut, Tenggilis, Gubeng', 'is_active' => true],
+            ['name' => 'Surabaya Barat', 'description' => 'Mencakup Benowo, Lakarsantri, Sambikerep', 'is_active' => true],
+            ['name' => 'Sidoarjo', 'description' => 'Kabupaten Sidoarjo dan sekitarnya', 'is_active' => true],
+            ['name' => 'Gresik', 'description' => 'Kabupaten Gresik termasuk Manyar dan Driyorejo', 'is_active' => true],
+            ['name' => 'Mojokerto Kota', 'description' => 'Kota Mojokerto', 'is_active' => true],
+            ['name' => 'Mojokerto Kabupaten', 'description' => 'Kabupaten Mojokerto', 'is_active' => true],
+            ['name' => 'Jombang', 'description' => 'Kabupaten Jombang dan sekitarnya', 'is_active' => true],
+            ['name' => 'Malang Kota', 'description' => 'Kota Malang', 'is_active' => true],
+            ['name' => 'Malang Kabupaten', 'description' => 'Kabupaten Malang bagian utara', 'is_active' => true],
+            ['name' => 'Pasuruan', 'description' => 'Kota dan Kabupaten Pasuruan', 'is_active' => true],
+            ['name' => 'Lamongan', 'description' => 'Kabupaten Lamongan', 'is_active' => true],
+            
+            // Area nonaktif (tidak digunakan lagi)
+            ['name' => 'Bojonegoro', 'description' => 'Kabupaten Bojonegoro (sudah tidak dipakai)', 'is_active' => false],
+            ['name' => 'Tuban', 'description' => 'Kabupaten Tuban (digabung dengan Lamongan)', 'is_active' => false],
+            
+            // Area aktif tanpa deskripsi (untuk testing)
+            ['name' => 'Bangkalan', 'description' => null, 'is_active' => true],
+        ];
+
+        $areas = [];
+        foreach ($areasData as $data) {
+            $areas[] = Area::updateOrCreate(
+                ['name' => $data['name']],
+                [
+                    'description' => $data['description'],
+                    'is_active' => $data['is_active'],
+                ]
+            );
+        }
+
+        // Cetak ringkasan
+        $this->command->newLine();
+        $this->command->table(
+            ['Nama Area', 'Deskripsi', 'Status'],
+            collect($areas)->map(fn ($a) => [
+                $a->name,
+                $a->description ? (strlen($a->description) > 40 ? substr($a->description, 0, 37) . '...' : $a->description) : '-',
+                $a->is_active ? 'Aktif' : 'Nonaktif',
+            ])->toArray()
+        );
+
+        $activeCount = collect($areas)->where('is_active', true)->count();
+        $inactiveCount = collect($areas)->where('is_active', false)->count();
+
+        $this->command->info("📈 Total: {$activeCount} area aktif, {$inactiveCount} nonaktif");
     }
 
     /**
@@ -40,8 +102,12 @@ class TrialSeeder extends Seeder
     {
         $this->command->info('📊 Seeding data untuk halaman List Pengguna Master...');
 
-        // 1. Buat area untuk dipilih pengguna
-        $areas = $this->seedAreas();
+        // 1. Ambil area yang sudah dibuat sebelumnya
+        $areas = Area::where('is_active', true)->take(3)->get();
+        if ($areas->isEmpty()) {
+            $this->command->warn('⚠️  Area tidak ditemukan, skip seeding users');
+            return;
+        }
 
         // 2. Seed tetap untuk data yang konsisten
         $faker = Faker::create('id_ID');
@@ -79,7 +145,7 @@ class TrialSeeder extends Seeder
         ];
 
         foreach ($asmData as $data) {
-            $users[] = $this->createUser(User::ROLE_ASM, $data, $password, $faker, $areas);
+            $users[] = $this->createUser(User::ROLE_ASM, $data, $password, $faker);
         }
 
         // 4. Buat akun Logistik (4 akun)
@@ -94,7 +160,7 @@ class TrialSeeder extends Seeder
         ];
 
         foreach ($logistikData as $data) {
-            $users[] = $this->createUser(User::ROLE_LOGISTIK, $data, $password, $faker, $areas);
+            $users[] = $this->createUser(User::ROLE_LOGISTIK, $data, $password, $faker);
         }
 
         // 5. Cetak tabel ringkasan
@@ -102,27 +168,9 @@ class TrialSeeder extends Seeder
     }
 
     /**
-     * Buat atau perbarui area untuk pilihan pengguna.
-     */
-    private function seedAreas(): array
-    {
-        $areaNames = ['Mojokerto Kota', 'Mojokerto Kabupaten', 'Jombang'];
-        $areas = [];
-
-        foreach ($areaNames as $name) {
-            $areas[] = Area::updateOrCreate(
-                ['name' => $name],
-                ['description' => "Area {$name}", 'is_active' => true]
-            );
-        }
-
-        return $areas;
-    }
-
-    /**
      * Buat atau perbarui satu akun user.
      */
-    private function createUser(string $role, array $data, string $password, $faker, array $areas): User
+    private function createUser(string $role, array $data, string $password, $faker): User
     {
         $phone = $faker->numerify('08##########');
         $nik = $data['has_nik'] ? $faker->numerify('35##############') : null;

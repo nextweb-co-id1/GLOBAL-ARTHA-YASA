@@ -12,7 +12,7 @@ use Illuminate\View\View;
 
 class AreaController extends Controller
 {
-    public const PER_PAGE = 15;
+    public const PER_PAGE = 10;
 
     public function index(Request $request): View
     {
@@ -27,6 +27,8 @@ class AreaController extends Controller
                 $q->where(fn (Builder $w) => $w->where('name', 'like', $term)->orWhere('description', 'like', $term));
             })
             ->when($filters['status'] !== '', fn (Builder $q) => $q->where('is_active', $filters['status'] === 'aktif'))
+            ->when($filters['assignment'] === 'ada_asm', fn (Builder $q) => $q->coveredToday())
+            ->when($filters['assignment'] === 'tanpa_asm', fn (Builder $q) => $q->uncoveredToday())
             ->orderBy('name')
             ->paginate(self::PER_PAGE)
             ->withQueryString();
@@ -38,8 +40,9 @@ class AreaController extends Controller
             'stats'      => [
                 'total'     => Area::count(),
                 'active'    => Area::where('is_active', true)->count(),
-                // Area aktif tanpa rotasi ASM berjalan hari ini (definisi sama dengan halaman Rotasi).
-                'uncovered' => Area::where('is_active', true)->uncoveredToday()->count(),
+                'inactive'  => Area::where('is_active', false)->count(),
+                // Area tanpa rotasi ASM berjalan hari ini (definisi sama dengan halaman Rotasi).
+                'uncovered' => Area::uncoveredToday()->count(),
             ],
         ]);
     }
@@ -102,15 +105,17 @@ class AreaController extends Controller
     /**
      * Nilai filter dari query string (nilai tidak dikenal diabaikan).
      *
-     * @return array{q: string, status: string}
+     * @return array{q: string, status: string, assignment: string}
      */
     private function filters(Request $request): array
     {
         $status = (string) $request->query('status', '');
+        $assignment = (string) $request->query('assignment', '');
 
         return [
-            'q'      => trim(mb_substr((string) $request->query('q', ''), 0, 100)),
-            'status' => in_array($status, ['aktif', 'nonaktif'], true) ? $status : '',
+            'q'          => trim(mb_substr((string) $request->query('q', ''), 0, 100)),
+            'status'     => in_array($status, ['aktif', 'nonaktif'], true) ? $status : '',
+            'assignment' => in_array($assignment, ['ada_asm', 'tanpa_asm'], true) ? $assignment : '',
         ];
     }
 }
