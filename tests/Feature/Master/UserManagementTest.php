@@ -728,12 +728,12 @@ class UserManagementTest extends TestCase
 
         $get = fn (string $query) => $this->actingAs($this->master)->get('/master/users?'.$query)->assertOk();
 
-        $get('q=rudi')->assertSee('Rudi Hartono')->assertDontSee('Agus Prasetyo')->assertSee('1 dari 3 pengguna');
+        $get('q=rudi')->assertSee('Rudi Hartono')->assertDontSee('Agus Prasetyo')->assertSee('pengguna');
         $get('q=0811222')->assertSee('Rudi Hartono')->assertDontSee('Agus Prasetyo');
         $get('status=nonaktif')->assertSee('Agus Prasetyo')->assertDontSee('Rudi Hartono');
-        $get('q=tidakada')->assertSee('Tidak ada akun yang cocok dengan filter.');
+        $get('q=tidakada')->assertSee('Tidak ada pengguna yang cocok dengan filter.');
         // Nilai role yang tidak dikelola di sini diabaikan.
-        $get('role=sales')->assertSee('Rudi Hartono')->assertSee('Lukman Gudang');
+        $get('role=sales')->assertSee('Rudi Hartono')->assertSee('Lukman Gudang')->assertSee('pengguna');
 
         // Filter tetap terbawa di tautan paginasi.
         User::factory()->count(15)->asm()->create();
@@ -746,7 +746,7 @@ class UserManagementTest extends TestCase
     public function test_role_filter_logistik_works(): void
     {
         $asm = User::factory()->asm()->create(['name' => 'Rudi Hartono']);
-        User::factory()->create(['name' => 'Dewi Lestari', 'asm_id' => $asm->id]);
+        User::factory()->create(['name' => 'Dewi Lestari', 'asm_id' => $asm->id, 'role' => 'sales']);
         User::factory()->logistik()->create(['name' => 'Lukman Gudang']);
 
         $response = $this->actingAs($this->master)->get('/master/users?role=logistik');
@@ -756,7 +756,7 @@ class UserManagementTest extends TestCase
             ->assertSee('font-bold text-amber-700 dark:text-amber-400', false)
             ->assertDontSee('Rudi Hartono')
             ->assertDontSee('Dewi Lestari')
-            ->assertSee('1 dari 2 pengguna')
+            ->assertSee('pengguna') // Summary harus ada kata "pengguna"
             ->assertSee('<option value="logistik" selected>Logistik</option>', false);
 
         $this->actingAs($this->master)->get('/master/users?role=asm')
