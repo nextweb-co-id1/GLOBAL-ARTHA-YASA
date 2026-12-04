@@ -9,6 +9,7 @@ use App\Models\LeaveRequest;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -115,6 +116,9 @@ class AttendanceReportService
             fn ($a, $b) => strcasecmp($a['user']->name, $b['user']->name),
         ])->values();
 
+        // Filter pencarian sebelum pagination
+        $filtered = $this->search($sorted, $filters['q']);
+
         $day = CarbonImmutable::parse($date)->locale('id');
 
         return [
@@ -125,8 +129,8 @@ class AttendanceReportService
             'isWorkDay' => AttendanceStatusService::isWorkDay($date),
             'prevDate' => $day->subDay()->toDateString(),
             'nextDate' => $day->addDay()->toDateString(),
-            'rows' => $this->search($sorted, $filters['q']),
-            'total' => $rows->count(),
+            'rows' => $this->paginate($filtered),
+            'total' => $filtered->count(),
             'stats' => [
                 'present' => $present,
                 'late' => $count(AttendanceStatus::Terlambat),
@@ -171,12 +175,15 @@ class AttendanceReportService
         }
         $total['percent'] = AttendanceStatusService::percent($total['present'], $total['work_days']);
 
+        // Filter pencarian sebelum pagination
+        $filtered = $this->search($rows, $filters['q']);
+
         return [
             'month' => $filters['month'],
             'monthLabel' => $start->isoFormat('MMMM YYYY'),
             'isCurrentMonth' => $filters['month'] === substr(AttendanceStatusService::today(), 0, 7),
-            'rows' => $this->search($rows, $filters['q']),
-            'total' => $rows->count(),
+            'rows' => $this->paginate($filtered),
+            'total' => $filtered->count(),
             'totals' => $total,
             'hasData' => $this->hasData(),
         ];
@@ -262,5 +269,36 @@ class AttendanceReportService
     private function hasData(): bool
     {
         return Attendance::query()->exists() || LeaveRequest::query()->exists();
+    }
+
+    /**
+     * Ubah Collection menjadi LengthAwarePaginator.
+     * Per page: 15 (sama dengan /master/users).
+     */
+    private function paginate(Collection $items): LengthAwarePaginator
+    {
+        $perPage = 15;
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $total = $items->count();
+        
+        // Jika halaman melebihi jumlah halaman, arahkan ke halaman terakhir
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        if ($currentPage > $lastPage) {
+            $currentPage = $lastPage;
+        }
+
+        $offset = ($currentPage - 1) * $perPage;
+        $currentItems = $items->slice($offset, $perPage)->values();
+
+        return new LengthAwarePaginator(
+            $currentItems,
+            $total,
+            $perPage,
+            $currentPage,
+            [
+                'path' => LengthAwarePaginator::resolveCurrentPath(),
+                'pageName' => 'page',
+            ]
+        );
     }
 }

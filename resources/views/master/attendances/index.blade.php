@@ -71,7 +71,7 @@
         ];
 
     $showEmpty = ! $data['hasData'] || $data['total'] === 0;
-    $summary = $data['rows']->count().' dari '.$num($data['total']).' pengguna';
+    $summary = ($data['rows']->currentPage() === 1 ? $data['rows']->count() : $data['rows']->total()).' dari '.$num($data['total']).' pengguna';
     
     // Format tanggal untuk filter
     $dateLabel = $isDaily 

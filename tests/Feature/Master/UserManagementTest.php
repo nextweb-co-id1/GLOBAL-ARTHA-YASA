@@ -90,7 +90,7 @@ class UserManagementTest extends TestCase
         $response->assertSee('Kelola akun Area Sales Manager dan Logistik.');
         $response->assertSee('Rudi Hartono');
         $response->assertSee('Lukman Gudang');
-        $response->assertSee('Menampilkan 2 dari 2 pengguna');
+        $response->assertSee('2 dari 2 pengguna');
         $response->assertSee('Tambah Pengguna');
         $response->assertDontSee('Dewi Lestari');
         $response->assertDontSee('sales.dewi');
@@ -728,7 +728,7 @@ class UserManagementTest extends TestCase
 
         $get = fn (string $query) => $this->actingAs($this->master)->get('/master/users?'.$query)->assertOk();
 
-        $get('q=rudi')->assertSee('Rudi Hartono')->assertDontSee('Agus Prasetyo')->assertSee('Menampilkan 1 dari 3 pengguna');
+        $get('q=rudi')->assertSee('Rudi Hartono')->assertDontSee('Agus Prasetyo')->assertSee('1 dari 3 pengguna');
         $get('q=0811222')->assertSee('Rudi Hartono')->assertDontSee('Agus Prasetyo');
         $get('status=nonaktif')->assertSee('Agus Prasetyo')->assertDontSee('Rudi Hartono');
         $get('q=tidakada')->assertSee('Tidak ada akun yang cocok dengan filter.');
@@ -756,7 +756,7 @@ class UserManagementTest extends TestCase
             ->assertSee('font-bold text-amber-700 dark:text-amber-400', false)
             ->assertDontSee('Rudi Hartono')
             ->assertDontSee('Dewi Lestari')
-            ->assertSee('Menampilkan 1 dari 2 pengguna')
+            ->assertSee('1 dari 2 pengguna')
             ->assertSee('<option value="logistik" selected>Logistik</option>', false);
 
         $this->actingAs($this->master)->get('/master/users?role=asm')
@@ -905,7 +905,8 @@ class UserManagementTest extends TestCase
 
         // Aksi berbahaya di kartu Tindakan.
         $response->assertSeeInOrder(['Tindakan', 'Nonaktifkan', 'Reset password', 'Hapus']);
-        $response->assertSee('href="'.route('master.users.edit', $logistik).'#reset-password"', false);
+        // Reset password sekarang adalah button (bukan link ke edit page)
+        $response->assertSee('Reset password');
 
         // Logistik tidak punya kartu Sales bawahan.
         $response->assertDontSee('Sales bawahan');

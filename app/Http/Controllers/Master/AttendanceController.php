@@ -21,13 +21,24 @@ class AttendanceController extends Controller
         $areas = Area::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $filters = $report->filters($request->query(), $areas);
 
+        $daily = $filters['view'] === 'harian' ? $report->daily($filters) : null;
+        $monthly = $filters['view'] === 'bulanan' ? $report->monthly($filters) : null;
+
+        // Tambahkan query string ke pagination
+        if ($daily) {
+            $daily['rows']->withQueryString();
+        }
+        if ($monthly) {
+            $monthly['rows']->withQueryString();
+        }
+
         return view('master.attendances.index', [
             'filters' => $filters,
             'areas' => $areas,
             'views' => AttendanceReportService::VIEWS,
             'roles' => AttendanceReportService::ROLES,
-            'daily' => $filters['view'] === 'harian' ? $report->daily($filters) : null,
-            'monthly' => $filters['view'] === 'bulanan' ? $report->monthly($filters) : null,
+            'daily' => $daily,
+            'monthly' => $monthly,
         ]);
     }
 }

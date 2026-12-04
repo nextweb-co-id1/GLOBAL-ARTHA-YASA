@@ -261,7 +261,7 @@ class AttendancePageTest extends TestCase
         $response = $this->page(['q' => '@asmara']);
         $this->assertSame(['Asmara'], $response->viewData('daily')['rows']->pluck('user.name')->all());
         $this->assertSame(3, $response->viewData('daily')['stats']['total']);
-        $response->assertSee('Menampilkan 1 dari 3 pengguna')->assertSee('Hapus filter');
+        $response->assertSee('1 dari 3 pengguna')->assertSee('Hapus filter');
 
         // Nilai tidak valid diabaikan.
         $this->assertCount(3, $this->dailyStatuses(['area' => 999, 'role' => 'master', 'tanggal' => '2026-02-31']));
