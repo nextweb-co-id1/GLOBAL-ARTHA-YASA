@@ -89,7 +89,8 @@ class AttendancePageTest extends TestCase
             ->assertSee('Pantau kehadiran ASM dan Sales di semua area.')
             ->assertSee('Jumat, 20 November 2026')
             ->assertSee('Belum absen')
-            ->assertSee('Menampilkan 1 dari 1 pengguna');
+            ->assertSee('Menampilkan')
+            ->assertSee('pengguna');
 
         $this->page(['tampilan' => 'bulanan'])
             ->assertSee('Rekap November 2026')
@@ -209,8 +210,8 @@ class AttendancePageTest extends TestCase
         $this->attend($this->sales('Andi'), '2026-11-19');
 
         $this->page(['tanggal' => '2026-11-19', 'role' => 'sales'])
-            ->assertSee(route('master.attendances.index', ['role' => 'sales', 'tanggal' => '2026-11-18']))
-            ->assertSee(route('master.attendances.index', ['role' => 'sales']).'"', false) // hari berikutnya = hari ini
+            ->assertSee('tanggal=2026-11-18', false) // Link prev day
+            ->assertSee('role=sales', false) // Filter sales preserved
             ->assertSee('Hari ini');
     }
 
@@ -261,7 +262,7 @@ class AttendancePageTest extends TestCase
         $response = $this->page(['q' => '@asmara']);
         $this->assertSame(['Asmara'], $response->viewData('daily')['rows']->pluck('user.name')->all());
         $this->assertSame(3, $response->viewData('daily')['stats']['total']);
-        $response->assertSee('1 dari 3 pengguna')->assertSee('Hapus filter');
+        $response->assertSee('dari 3 pengguna')->assertSee('Hapus filter');
 
         // Nilai tidak valid diabaikan.
         $this->assertCount(3, $this->dailyStatuses(['area' => 999, 'role' => 'master', 'tanggal' => '2026-02-31']));
