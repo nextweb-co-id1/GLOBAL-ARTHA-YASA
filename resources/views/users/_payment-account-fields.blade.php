@@ -46,21 +46,25 @@
     </div>
     <div class="{{ $cardBody }}">
         {{-- Bank / e-wallet --}}
-        <div class="min-w-0">
+        <div class="min-w-0" x-on:change="provider = $event.detail.value">
             <x-input-label for="payment_provider" value="Bank / e-wallet" />
-            <x-select-input id="payment_provider" name="payment_provider" class="mt-1.5 block w-full" x-model="provider" aria-describedby="provider-hint">
-                <option value="">— Tidak ada / belum diisi —</option>
-                @foreach ($groups as $groupLabel => $items)
-                    <optgroup label="{{ $groupLabel }}">
-                        @foreach ($items as $code => $p)
-                            <option value="{{ $code }}" @selected($selected === $code)>{{ $p['label'] }}</option>
-                        @endforeach
-                    </optgroup>
-                @endforeach
-                <optgroup label="Tidak ada di daftar">
-                    <option value="lainnya" @selected($selected === 'lainnya')>Lainnya (tulis sendiri)…</option>
-                </optgroup>
-            </x-select-input>
+            <div class="mt-1.5">
+                <x-searchable-select 
+                    name="payment_provider"
+                    :options="$groups + ['Tidak ada di daftar' => ['lainnya' => 'Lainnya (tulis sendiri)…']]"
+                    :selected="$selected"
+                    placeholder="— Tidak ada / belum diisi —"
+                    id="payment_provider"
+                    aria-describedby="provider-hint"
+                />
+            </div>
+            <p id="provider-hint" class="{{ $hint }}">Bank umum, bank digital, bank daerah, atau e-wallet (DANA, GoPay, OVO, ShopeePay, dll.).</p>
+            <x-input-error :messages="$errors->get('payment_provider')" class="mt-1.5" />
+        </div>
+                    id="payment_provider"
+                    aria-describedby="provider-hint"
+                />
+            </div>
             <p id="provider-hint" class="{{ $hint }}">Bank umum, bank digital, bank daerah, atau e-wallet (DANA, GoPay, OVO, ShopeePay, dll.).</p>
             <x-input-error :messages="$errors->get('payment_provider')" class="mt-1.5" />
         </div>
