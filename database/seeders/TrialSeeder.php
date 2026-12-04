@@ -29,9 +29,161 @@ class TrialSeeder extends Seeder
         // Area HARUS dibuat paling awal karena diperlukan oleh Users
         $this->seedMasterAreas();
         $this->seedMasterUsers();
+        $this->seedMasterOutlets();
 
         $this->command->newLine();
         $this->command->info('✅ Seeding data trial selesai!');
+    }
+
+    /**
+     * Seed data trial untuk halaman List Outlet Master (/master/outlets).
+     * Membuat ±60 outlet tersebar di area aktif.
+     */
+    private function seedMasterOutlets(): void
+    {
+        $this->command->info('🏪 Seeding data untuk halaman List Outlet Master...');
+
+        // Ambil area aktif
+        $areas = Area::where('is_active', true)->get(['id', 'name']);
+        if ($areas->isEmpty()) {
+            $this->command->warn('⚠️  Area tidak ditemukan, skip seeding outlets');
+            return;
+        }
+
+        // Fokus ke 3 area utama
+        $mojKota = $areas->firstWhere('name', 'Mojokerto Kota');
+        $mojKab = $areas->firstWhere('name', 'Mojokerto Kabupaten');
+        $jombang = $areas->firstWhere('name', 'Jombang');
+
+        $faker = Faker::create('id_ID');
+        $faker->seed(54321);
+
+        $outlets = [];
+        $outletData = [
+            // === MOJOKERTO KOTA (20 outlet) ===
+            // Dengan koordinat (lat ≈ -7.47, lng ≈ 112.43)
+            ['name' => 'Toko Berkah Jaya', 'owner' => 'Pak Hadi', 'phone' => '0821456789', 'address' => 'Jl. Gajah Mada No. 45, Mojokerto', 'area' => $mojKota, 'lat' => -7.4712, 'lng' => 112.4328, 'status' => 'roo', 'orders' => 5],
+            ['name' => 'Warung Sumber Rezeki', 'owner' => 'Bu Ani', 'phone' => '0812333445', 'address' => 'Jl. Pahlawan No. 12, Mojokerto', 'area' => $mojKota, 'lat' => -7.4698, 'lng' => 112.4345, 'status' => 'roo', 'orders' => 3],
+            ['name' => 'Toko Maju Bersama', 'owner' => 'Pak Bambang', 'phone' => '0858223344', 'address' => 'Jl. Mojopahit No. 78, Mojokerto', 'area' => $mojKota, 'lat' => -7.4725, 'lng' => 112.4312, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Bu Tini', 'owner' => 'Bu Tini', 'phone' => '0813667788', 'address' => 'Jl. RA Kartini No. 23, Mojokerto', 'area' => $mojKota, 'lat' => -7.4689, 'lng' => 112.4356, 'status' => 'roo', 'orders' => 7],
+            ['name' => 'Toko Sejahtera', 'owner' => 'Pak Agus', 'phone' => '0821887766', 'address' => 'Jl. Veteran No. 56, Mojokerto', 'area' => $mojKota, 'lat' => -7.4703, 'lng' => 112.4339, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Mini Market Bahagia', 'owner' => 'Bu Siti', 'phone' => '0817556677', 'address' => 'Jl. Diponegoro No. 34, Mojokerto', 'area' => $mojKota, 'lat' => -7.4718, 'lng' => 112.4323, 'status' => 'roo', 'orders' => 4],
+            ['name' => 'Toko Rejeki Nomplok', 'owner' => 'Pak Sutrisno', 'phone' => '0859445566', 'address' => 'Jl. Supriadi No. 89, Mojokerto', 'area' => $mojKota, 'lat' => -7.4695, 'lng' => 112.4348, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Warung Laris Manis', 'owner' => 'Bu Yuni', 'phone' => '0812998877', 'address' => 'Jl. Trunojoyo No. 67, Mojokerto', 'area' => $mojKota, 'lat' => -7.4708, 'lng' => 112.4334, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Toko Sumber Waras', 'owner' => 'Pak Joko', 'phone' => '0821112233', 'address' => 'Jl. Imam Bonjol No. 45, Mojokerto', 'area' => $mojKota, 'lat' => -7.4682, 'lng' => 112.4362, 'status' => 'roo', 'orders' => 6],
+            ['name' => 'Warung Mbok Darmi', 'owner' => 'Bu Darmi', 'phone' => '0813445566', 'address' => 'Jl. Basuki Rahmat No. 12, Mojokerto', 'area' => $mojKota, 'lat' => -7.4715, 'lng' => 112.4318, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Toko Cahaya Terang', 'owner' => 'Pak Dwi', 'phone' => '0858778899', 'address' => 'Jl. Ahmad Yani No. 90, Mojokerto', 'area' => $mojKota, 'lat' => -7.4699, 'lng' => 112.4341, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Pak Karso', 'owner' => 'Pak Karso', 'phone' => '0817334455', 'address' => 'Jl. Pemuda No. 56, Mojokerto', 'area' => $mojKota, 'lat' => -7.4722, 'lng' => 112.4315, 'status' => 'roo', 'orders' => 2],
+            ['name' => 'Toko Mekar Sari', 'owner' => 'Bu Erna', 'phone' => '0812667788', 'address' => 'Jl. Surabaya No. 34, Mojokerto', 'area' => $mojKota, 'lat' => -7.4691, 'lng' => 112.4352, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Sederhana', 'owner' => 'Bu Wati', 'phone' => '0821554433', 'address' => 'Jl. Proklamasi No. 23, Mojokerto', 'area' => $mojKota, 'lat' => -7.4706, 'lng' => 112.4337, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Toko Murah Meriah', 'owner' => 'Pak Heru', 'phone' => '0859221133', 'address' => 'Jl. Merdeka No. 78, Mojokerto', 'area' => $mojKota, 'lat' => -7.4679, 'lng' => 112.4365, 'status' => 'roo', 'orders' => 8],
+            // Tanpa koordinat
+            ['name' => 'Warung Bu Sumini', 'owner' => 'Bu Sumini', 'phone' => '0813889900', 'address' => 'Jl. Pasar Baru No. 15, Mojokerto', 'area' => $mojKota, 'lat' => null, 'lng' => null, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Toko Harapan Jaya', 'owner' => 'Pak Surya', 'phone' => '0817443322', 'address' => 'Jl. Sentral No. 29, Mojokerto', 'area' => $mojKota, 'lat' => null, 'lng' => null, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Warung Ijo Royo-Royo', 'owner' => 'Bu Tutik', 'phone' => '0812556644', 'address' => 'Jl. Flamboyan No. 67, Mojokerto', 'area' => $mojKota, 'lat' => null, 'lng' => null, 'status' => 'roo', 'orders' => 3],
+            ['name' => 'Toko Terang Bulan', 'owner' => 'Pak Adi', 'phone' => '0821998822', 'address' => 'Jl. Melati No. 45, Mojokerto', 'area' => $mojKota, 'lat' => -7.4716, 'lng' => 112.4327, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Nasi Bu Tum', 'owner' => 'Bu Tuminah', 'phone' => '0858667755', 'address' => 'Jl. Anggrek No. 12, Mojokerto', 'area' => $mojKota, 'lat' => -7.4688, 'lng' => 112.4358, 'status' => 'roo', 'orders' => 4],
+
+            // === MOJOKERTO KABUPATEN (20 outlet) ===
+            ['name' => 'Toko Sumber Makmur', 'owner' => 'Pak Dono', 'phone' => '0821334455', 'address' => 'Jl. Raya Sooko No. 123, Sooko, Mojokerto', 'area' => $mojKab, 'lat' => -7.5102, 'lng' => 112.4512, 'status' => 'roo', 'orders' => 5],
+            ['name' => 'Warung Pak Hasan', 'owner' => 'Pak Hasan', 'phone' => '0812556688', 'address' => 'Jl. Raya Pungging No. 45, Pungging, Mojokerto', 'area' => $mojKab, 'lat' => -7.4312, 'lng' => 112.3789, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Toko Berkah Purnomo', 'owner' => 'Pak Purnomo', 'phone' => '0858778822', 'address' => 'Jl. Raya Puri No. 89, Puri, Mojokerto', 'area' => $mojKab, 'lat' => -7.5423, 'lng' => 112.4867, 'status' => 'roo', 'orders' => 3],
+            ['name' => 'Warung Bu Marni', 'owner' => 'Bu Marni', 'phone' => '0813992211', 'address' => 'Jl. Raya Trawas No. 67, Trawas, Mojokerto', 'area' => $mojKab, 'lat' => -7.6145, 'lng' => 112.5389, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Toko Mitra Sejahtera', 'owner' => 'Pak Wahyu', 'phone' => '0817443366', 'address' => 'Jl. Raya Mojosari No. 34, Mojosari, Mojokerto', 'area' => $mojKab, 'lat' => -7.4712, 'lng' => 112.5278, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Kopi Pak Gendut', 'owner' => 'Pak Gendut', 'phone' => '0821887744', 'address' => 'Jl. Raya Pacet No. 56, Pacet, Mojokerto', 'area' => $mojKab, 'lat' => -7.6378, 'lng' => 112.5612, 'status' => 'roo', 'orders' => 6],
+            ['name' => 'Toko Rejeki Lancar', 'owner' => 'Bu Sri', 'phone' => '0812221133', 'address' => 'Jl. Raya Ngoro No. 78, Ngoro, Mojokerto', 'area' => $mojKab, 'lat' => -7.6889, 'lng' => 112.2567, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Pak Toha', 'owner' => 'Pak Toha', 'phone' => '0858554477', 'address' => 'Jl. Raya Kutorejo No. 12, Kutorejo, Mojokerto', 'area' => $mojKab, 'lat' => -7.5567, 'lng' => 112.4123, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Toko Sari Murni', 'owner' => 'Bu Lia', 'phone' => '0813667799', 'address' => 'Jl. Raya Dawar Blandong No. 90, Mojokerto', 'area' => $mojKab, 'lat' => -7.4978, 'lng' => 112.4689, 'status' => 'roo', 'orders' => 4],
+            ['name' => 'Warung Bu Atik', 'owner' => 'Bu Atik', 'phone' => '0817998866', 'address' => 'Jl. Raya Jatirej new No. 45, Jetis, Mojokerto', 'area' => $mojKab, 'lat' => -7.5234, 'lng' => 112.3678, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Toko Cahaya Mulia', 'owner' => 'Pak Sutejo', 'phone' => '0821445577', 'address' => 'Jl. Raya Bangsal No. 23, Bangsal, Mojokerto', 'area' => $mojKab, 'lat' => -7.5901, 'lng' => 112.5901, 'status' => 'roo', 'orders' => 2],
+            ['name' => 'Warung Sedap Malam', 'owner' => 'Bu Yanti', 'phone' => '0812334499', 'address' => 'Jl. Raya Gondang No. 67, Gondang, Mojokerto', 'area' => $mojKab, 'lat' => -7.4567, 'lng' => 112.3123, 'status' => 'belum_order', 'orders' => 0],
+            // Tanpa koordinat
+            ['name' => 'Toko Laris Jaya', 'owner' => 'Pak Rudi', 'phone' => '0859223344', 'address' => 'Jl. Raya Dlanggu No. 34, Dlanggu, Mojokerto', 'area' => $mojKab, 'lat' => null, 'lng' => null, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Bu Parti', 'owner' => 'Bu Parti', 'phone' => '0813889922', 'address' => 'Jl. Raya Kemlagi No. 56, Kemlagi, Mojokerto', 'area' => $mojKab, 'lat' => null, 'lng' => null, 'status' => 'roo', 'orders' => 3],
+            ['name' => 'Toko Mitra Usaha', 'owner' => 'Pak Eko', 'phone' => '0817556688', 'address' => 'Jl. Raya Gedeg No. 12, Gedeg, Mojokerto', 'area' => $mojKab, 'lat' => null, 'lng' => null, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Warung Bintang Lima', 'owner' => 'Bu Rita', 'phone' => '0821112299', 'address' => 'Jl. Raya Mojoanyar No. 78, Mojoanyar, Mojokerto', 'area' => $mojKab, 'lat' => -7.5812, 'lng' => 112.4967, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Toko Surya Kencana', 'owner' => 'Pak Handoko', 'phone' => '0858667722', 'address' => 'Jl. Raya Jatirejo No. 90, Jatirejo, Mojokerto', 'area' => $mojKab, 'lat' => -7.5134, 'lng' => 112.3845, 'status' => 'roo', 'orders' => 7],
+            ['name' => 'Warung Bu Dewi', 'owner' => 'Bu Dewi', 'phone' => '0812775544', 'address' => 'Jl. Raya Mojotengah No. 23, Mojokerto', 'area' => $mojKab, 'lat' => -7.4989, 'lng' => 112.4723, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Toko Global Jaya Abadi Sentosa Makmur', 'owner' => 'Pak Budiono', 'phone' => '0821998833', 'address' => 'Jl. Raya Lengkong No. 45, Lengkong, Mojokerto', 'area' => $mojKab, 'lat' => -7.5456, 'lng' => 112.4234, 'status' => 'roo', 'orders' => 5],
+            ['name' => 'Warung Pak Karto', 'owner' => 'Pak Karto', 'phone' => '0859445522', 'address' => 'Jl. Raya Pagerwojo No. 56, Pagerwojo, Mojokerto', 'area' => $mojKab, 'lat' => -7.6234, 'lng' => 112.5456, 'status' => 'belum_order', 'orders' => 0],
+
+            // === JOMBANG (20 outlet) ===
+            ['name' => 'Toko Maju Mapan', 'owner' => 'Pak Supri', 'phone' => '0821556677', 'address' => 'Jl. KH Wahid Hasyim No. 34, Jombang', 'area' => $jombang, 'lat' => -7.5478, 'lng' => 112.2345, 'status' => 'roo', 'orders' => 4],
+            ['name' => 'Warung Bu Jamilah', 'owner' => 'Bu Jamilah', 'phone' => '0812889944', 'address' => 'Jl. Hasyim Asyari No. 67, Jombang', 'area' => $jombang, 'lat' => -7.5523, 'lng' => 112.2298, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Toko Berkah Ramadhan', 'owner' => 'Pak Ramadan', 'phone' => '0858223311', 'address' => 'Jl. Gus Dur No. 12, Jombang', 'area' => $jombang, 'lat' => -7.5501, 'lng' => 112.2323, 'status' => 'roo', 'orders' => 6],
+            ['name' => 'Warung Pak Suyono', 'owner' => 'Pak Suyono', 'phone' => '0813445599', 'address' => 'Jl. Urip Sumoharjo No. 45, Jombang', 'area' => $jombang, 'lat' => -7.5489, 'lng' => 112.2367, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Toko Sejahtera Abadi', 'owner' => 'Bu Nurlaela', 'phone' => '0817778822', 'address' => 'Jl. Merdeka No. 89, Jombang', 'area' => $jombang, 'lat' => -7.5512, 'lng' => 112.2311, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Bu Sumiyati', 'owner' => 'Bu Sumiyati', 'phone' => '0821994466', 'address' => 'Jl. Veteran No. 23, Jombang', 'area' => $jombang, 'lat' => -7.5534, 'lng' => 112.2287, 'status' => 'roo', 'orders' => 3],
+            ['name' => 'Toko Rejeki Nomplok', 'owner' => 'Pak Haryanto', 'phone' => '0812667733', 'address' => 'Jl. Pahlawan No. 56, Jombang', 'area' => $jombang, 'lat' => -7.5456, 'lng' => 112.2378, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Pak Dullah', 'owner' => 'Pak Dullah', 'phone' => '0858554488', 'address' => 'Jl. Diponegoro No. 78, Jombang', 'area' => $jombang, 'lat' => -7.5523, 'lng' => 112.2334, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Toko Sumber Rejeki', 'owner' => 'Bu Fatimah', 'phone' => '0813992255', 'address' => 'Jl. Trunojoyo No. 12, Jombang', 'area' => $jombang, 'lat' => -7.5490, 'lng' => 112.2356, 'status' => 'roo', 'orders' => 5],
+            ['name' => 'Warung Tepi Sawah', 'owner' => 'Pak Supardi', 'phone' => '0817443399', 'address' => 'Jl. Pemuda No. 34, Jombang', 'area' => $jombang, 'lat' => -7.5567, 'lng' => 112.2278, 'status' => 'noo', 'orders' => 1],
+            // Tanpa koordinat
+            ['name' => 'Toko Mitra Bahagia', 'owner' => 'Pak Sakir', 'phone' => '0821336622', 'address' => 'Jl. Panglima Sudirman No. 90, Jombang', 'area' => $jombang, 'lat' => null, 'lng' => null, 'status' => 'roo', 'orders' => 2],
+            ['name' => 'Warung Bu Poniyem', 'owner' => 'Bu Poniyem', 'phone' => '0812558844', 'address' => 'Jl. Ahmad Yani No. 23, Jombang', 'area' => $jombang, 'lat' => null, 'lng' => null, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Toko Cahaya Surya', 'owner' => 'Pak Didik', 'phone' => '0859221177', 'address' => 'Jl. Pattimura No. 67, Jombang', 'area' => $jombang, 'lat' => null, 'lng' => null, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Bu Sumiarsih', 'owner' => 'Bu Sumiarsih', 'phone' => '0858663311', 'address' => 'Jl. Supriadi No. 45, Jombang', 'area' => $jombang, 'lat' => -7.5478, 'lng' => 112.2389, 'status' => 'roo', 'orders' => 4],
+            ['name' => 'Toko Laris Manis', 'owner' => 'Pak Basuki', 'phone' => '0813775599', 'address' => 'Jl. Imam Bonjol No. 12, Jombang', 'area' => $jombang, 'lat' => -7.5545, 'lng' => 112.2301, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Pak Jono', 'owner' => 'Pak Jono', 'phone' => '0817992244', 'address' => 'Jl. Proklamasi No. 78, Jombang', 'area' => $jombang, 'lat' => -7.5501, 'lng' => 112.2345, 'status' => 'belum_order', 'orders' => 0],
+            ['name' => 'Toko Terang Jaya', 'owner' => 'Bu Endah', 'phone' => '0821448811', 'address' => 'Jl. Basuki Rahmat No. 56, Jombang', 'area' => $jombang, 'lat' => -7.5512, 'lng' => 112.2323, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Bu Kartini', 'owner' => 'Bu Kartini', 'phone' => '0812992266', 'address' => 'Jl. RA Kartini No. 34, Jombang', 'area' => $jombang, 'lat' => -7.5489, 'lng' => 112.2367, 'status' => 'roo', 'orders' => 3],
+            ['name' => 'Toko Mekar Jaya', 'owner' => 'Pak Sutikno', 'phone' => '0858445577', 'address' => 'Jl. Cut Nyak Dien No. 23, Jombang', 'area' => $jombang, 'lat' => -7.5556, 'lng' => 112.2289, 'status' => 'noo', 'orders' => 1],
+            ['name' => 'Warung Pak Minto', 'owner' => 'Pak Minto', 'phone' => '0813662299', 'address' => 'Jl. Dewi Sartika No. 90, Jombang', 'area' => $jombang, 'lat' => -7.5523, 'lng' => 112.2334, 'status' => 'roo', 'orders' => 5],
+        ];
+
+        foreach ($outletData as $data) {
+            if (!$data['area']) {
+                continue; // Skip jika area tidak ditemukan
+            }
+
+            // Buat kode unik berdasarkan nama
+            $code = 'OUT-' . substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($data['name'])), 0, 4) . $faker->unique()->numerify('##');
+
+            $outlet = \App\Models\Outlet::updateOrCreate(
+                ['code' => $code],
+                [
+                    'name' => $data['name'],
+                    'owner_name' => $data['owner'],
+                    'phone' => $data['phone'],
+                    'address' => $data['address'],
+                    'area_id' => $data['area']->id,
+                    'latitude' => $data['lat'],
+                    'longitude' => $data['lng'],
+                    'order_status' => $data['status'],
+                    'order_count' => $data['orders'],
+                    'first_order_at' => $data['orders'] > 0 ? now()->subDays(rand(30, 180)) : null,
+                    'last_order_at' => $data['orders'] > 0 ? now()->subDays(rand(1, 30)) : null,
+                    'is_active' => true,
+                    'created_by' => 1, // Master ID
+                ]
+            );
+
+            $outlets[] = $outlet;
+        }
+
+        // Cetak ringkasan
+        $this->command->newLine();
+        $this->command->table(
+            ['Kode', 'Nama Outlet', 'Area', 'Status Order', 'Lokasi'],
+            collect($outlets)->take(20)->map(fn ($o) => [
+                $o->code,
+                strlen($o->name) > 30 ? substr($o->name, 0, 27) . '...' : $o->name,
+                $o->area?->name ?? '-',
+                $o->order_status_label,
+                $o->has_location ? '✓' : '✗',
+            ])->toArray()
+        );
+
+        $this->command->info('... (' . (count($outlets) - 20) . ' outlet lainnya)');
+
+        $totalCount = count($outlets);
+        $nooCount = collect($outlets)->where('order_status', 'noo')->count();
+        $rooCount = collect($outlets)->where('order_status', 'roo')->count();
+        $belumCount = collect($outlets)->where('order_status', 'belum_order')->count();
+        $withLocation = collect($outlets)->filter(fn($o) => $o->has_location)->count();
+
+        $this->command->info("📈 Total: {$totalCount} outlet ({$nooCount} NOO, {$rooCount} ROO, {$belumCount} belum order)");
+        $this->command->info("📍 {$withLocation} outlet dengan koordinat, " . ($totalCount - $withLocation) . " tanpa koordinat");
     }
 
     /**

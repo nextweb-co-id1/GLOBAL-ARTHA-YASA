@@ -34,7 +34,7 @@ use Illuminate\View\View;
  */
 class OutletController extends Controller
 {
-    public const PER_PAGE = 15;
+    public const PER_PAGE = 10;
 
     /** Jumlah kunjungan terakhir di kartu "Riwayat kunjungan". */
     public const VISIT_HISTORY = 10;

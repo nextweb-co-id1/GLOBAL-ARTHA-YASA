@@ -122,7 +122,6 @@
             {{-- Filter otomatis (query string, bisa di-bookmark) + ringkasan & "Hapus filter" --}}
             <x-filter-bar :action="route('master.outlets.index')" label="Filter outlet"
                           :active="$hasFilters"
-                          :summary="$totalOutlets > 0 ? 'Menampilkan '.$num($outlets->total()).' dari '.$num($totalOutlets).' outlet' : null"
                           :hidden="['tanpa_lokasi' => $filters['tanpa_lokasi']]">
                 <x-filter-search class="md:col-span-2" name="q" :value="$filters['q']"
                                  placeholder="Nama, kode, pemilik, no HP, atau alamat" />
@@ -288,12 +287,8 @@
                     @endforeach
                 </ul>
 
-                {{-- Paginasi --}}
-                @if ($outlets->hasPages())
-                    <div class="-mx-4 mt-6 border-t border-slate-200 px-4 pt-4 sm:-mx-6 sm:px-6 dark:border-slate-800">
-                        {{ $outlets->onEachSide(1)->links('pagination.master') }}
-                    </div>
-                @endif
+                {{-- Paginasi global --}}
+                {{ $outlets->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'outlet']) }}
             @endif
         </section>
 
