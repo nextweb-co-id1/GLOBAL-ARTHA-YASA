@@ -3,7 +3,7 @@
     $dd = 'mt-1 min-w-0 break-words text-sm font-medium text-slate-900 dark:text-slate-100';
     $muted = 'font-normal text-slate-500 dark:text-slate-400';
     $formatDateTime = fn ($date) => $date?->timezone('Asia/Jakarta')->locale('id')->isoFormat('D MMM YYYY, HH.mm');
-    $asm = $area->currentAsm;
+    $asms = $area->currentAsms;
 @endphp
 
 <x-master-layout title="Ubah Area" :breadcrumbs="[
@@ -27,10 +27,12 @@
             </div>
             <dl class="grid grid-cols-1 gap-x-6 gap-y-4 px-5 py-4 sm:grid-cols-2 sm:px-6">
                 <div class="min-w-0">
-                    <dt class="{{ $dt }}">ASM saat ini</dt>
+                    <dt class="{{ $dt }}">ASM aktif hari ini</dt>
                     <dd class="{{ $dd }}">
-                        @if ($asm)
-                            {{ $asm->name }} <span class="{{ $muted }}">{{ '@'.$asm->username }}{{ $asm->is_active && $asm->isApproved() ? '' : ' · nonaktif' }}</span>
+                        @if ($asms->isNotEmpty())
+                            @foreach ($asms as $asm)
+                                <span class="block">{{ $asm->name }} <span class="{{ $muted }}">{{ '@'.$asm->username }}{{ $asm->is_active && $asm->isApproved() ? '' : ' · nonaktif' }}</span></span>
+                            @endforeach
                         @else
                             <span class="text-amber-700 dark:text-amber-400">Belum ada</span>
                         @endif

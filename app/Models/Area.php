@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOneThrough;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Area extends Model
 {
@@ -75,17 +75,19 @@ class Area extends Model
     }
 
     /**
-     * ASM yang memegang area ini hari ini (dari rotasi yang berjalan).
-     * Satu area hanya dipegang satu ASM pada satu waktu (dijaga AsmRotationService).
+     * Semua ASM yang memegang area ini hari ini (rotasi berjalan, tidak terhapus).
+     * Satu area BOLEH dipegang lebih dari satu ASM pada tanggal yang sama.
+     * (Rotasi terhapus disaring otomatis: AsmAreaRotation memakai SoftDeletes.)
      */
-    public function currentAsm(): HasOneThrough
+    public function currentAsms(): HasManyThrough
     {
         $today = AsmAreaRotation::today();
 
-        return $this->hasOneThrough(User::class, AsmAreaRotation::class, 'area_id', 'id', 'id', 'asm_id')
+        return $this->hasManyThrough(User::class, AsmAreaRotation::class, 'area_id', 'id', 'id', 'asm_id')
             ->whereDate('asm_area_rotations.start_date', '<=', $today)
             ->where(fn ($q) => $q->whereNull('asm_area_rotations.end_date')
-                ->orWhereDate('asm_area_rotations.end_date', '>=', $today));
+                ->orWhereDate('asm_area_rotations.end_date', '>=', $today))
+            ->orderBy('users.name');
     }
 }
 

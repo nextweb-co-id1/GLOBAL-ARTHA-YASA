@@ -240,10 +240,11 @@ class AttendanceReportService
             ->map(fn (Collection $rows) => $rows->pluck('name')->unique()->implode(', '));
     }
 
-    /** Rotasi yang beririsan dengan [from, to] (end_date null = tanpa batas). */
+    /** Rotasi (tidak terhapus) yang beririsan dengan [from, to] (end_date null = tanpa batas). */
     private function rotationsBetween($query, string $from, string $to)
     {
-        return $query->whereDate('asm_area_rotations.start_date', '<=', $to)
+        return $query->whereNull('asm_area_rotations.deleted_at')
+            ->whereDate('asm_area_rotations.start_date', '<=', $to)
             ->where(fn ($q) => $q->whereNull('asm_area_rotations.end_date')
                 ->orWhereDate('asm_area_rotations.end_date', '>=', $from));
     }

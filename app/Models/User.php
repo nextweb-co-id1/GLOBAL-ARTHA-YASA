@@ -295,7 +295,9 @@ class User extends Authenticatable
     {
         $today = AsmAreaRotation::today();
 
+        // Tabel pivot tidak memakai SoftDeletes model, jadi rotasi terhapus disaring manual.
         return $this->belongsToMany(Area::class, 'asm_area_rotations', 'asm_id', 'area_id')
+            ->whereNull('asm_area_rotations.deleted_at')
             ->whereDate('asm_area_rotations.start_date', '<=', $today)
             ->where(fn ($q) => $q->whereNull('asm_area_rotations.end_date')
                 ->orWhereDate('asm_area_rotations.end_date', '>=', $today))

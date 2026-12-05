@@ -9,10 +9,17 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Rotasi area ASM: satu ASM memegang satu area dalam periode start_date s/d end_date.
  * end_date null = berjalan tanpa batas.
+ *
+ * Aturan (dijaga AsmRotationService):
+ * - Satu area BOLEH dipegang beberapa ASM pada tanggal yang sama.
+ * - Satu ASM BOLEH memegang beberapa area sekaligus, tetapi TIDAK BOLEH punya dua rotasi di
+ *   AREA YANG SAMA dengan tanggal beririsan.
+ * - Hapus = soft delete (deleted_at): tidak tampil di daftar dan tidak dipakai AsmScope.
  *
  * Status dihitung dari tanggal (zona waktu Asia/Jakarta):
  * - terjadwal : start_date > hari ini
@@ -26,6 +33,7 @@ class AsmAreaRotation extends Model
 {
     /** @use HasFactory<\Database\Factories\AsmAreaRotationFactory> */
     use HasFactory;
+    use SoftDeletes;
 
     public const TIMEZONE = 'Asia/Jakarta';
 
@@ -37,7 +45,7 @@ class AsmAreaRotation extends Model
 
     public const STATUS_LABELS = [
         self::STATUS_RUNNING => 'Berjalan',
-        self::STATUS_SCHEDULED => 'Terjadwal',
+        self::STATUS_SCHEDULED => 'Akan datang',
         self::STATUS_FINISHED => 'Selesai',
     ];
 
@@ -165,6 +173,16 @@ class AsmAreaRotation extends Model
     }
 
     /**
+     * Durasi dalam hari (inklusif: 1–1 Nov = 1 hari). Tanpa tanggal selesai: null.
+     */
+    protected function durationDays(): Attribute
+    {
+        return Attribute::get(fn () => $this->end_date === null ? null
+            : (int) CarbonImmutable::parse($this->start_date->toDateString())
+                ->diffInDays(CarbonImmutable::parse($this->end_date->toDateString())) + 1);
+    }
+
+    /**
      * Periode, mis. "1 Nov 2026 – 31 Jan 2027" atau "1 Nov 2026 – sekarang".
      */
     protected function periodLabel(): Attribute
@@ -222,7 +240,32 @@ class AsmAreaRotation extends Model
     }
 
     /**
-     * Urutan status: berjalan, terjadwal, selesai (dihitung dari tanggal).
+     * Rotasi lain milik ASM yang sama DI AREA YANG SAMA yang periodenya beririsan dengan
+     * [$start, $end] ($end null = tanpa batas). Hanya kombinasi ASM + area + tanggal ini yang
+     * bentrok; ASM yang sama di area lain pada tanggal yang sama boleh.
+     */
+    public function scopeOverlappingForAsm(Builder $query, int $asmId, int $areaId, string $start, ?string $end, ?int $ignoreId = null): void
+    {
+        $query->where('asm_id', $asmId)
+            ->where('area_id', $areaId)
+            ->when($end !== null, fn (Builder $q) => $q->whereDate('start_date', '<=', $end))
+            ->where(fn (Builder $q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $start))
+            ->when($ignoreId, fn (Builder $q) => $q->whereKeyNot($ignoreId));
+    }
+
+    /**
+     * Rotasi yang periodenya beririsan dengan rentang tanggal [$from, $to] (filter daftar).
+     * Salah satu batas boleh null (tanpa batas di sisi itu).
+     */
+    public function scopeIntersecting(Builder $query, ?string $from, ?string $to): void
+    {
+        $query->when($to !== null, fn (Builder $q) => $q->whereDate('start_date', '<=', $to))
+            ->when($from !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->whereNull('end_date')->orWhereDate('end_date', '>=', $from)));
+    }
+
+    /**
+     * Urutan status: berjalan, akan datang (terjadwal), selesai (dihitung dari tanggal).
      */
     public function scopeOrderByStatus(Builder $query): void
     {

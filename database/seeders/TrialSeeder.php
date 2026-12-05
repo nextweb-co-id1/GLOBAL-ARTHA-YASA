@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Area;
+use App\Models\AsmAreaRotation;
 use App\Models\Attendance;
 use App\Models\Outlet;
 use App\Models\User;
@@ -32,6 +33,7 @@ class TrialSeeder extends Seeder
         // Area HARUS dibuat paling awal karena diperlukan oleh Users
         $this->seedMasterAreas();
         $this->seedMasterUsers();
+        $this->seedMasterAsmRotations();
         $this->seedMasterLiveLocations();
         $this->seedMasterOutlets();
 
@@ -317,6 +319,118 @@ class TrialSeeder extends Seeder
 
         // 5. Cetak tabel ringkasan
         $this->printSummaryTable($users);
+    }
+
+    /**
+     * Seed data trial untuk halaman Rotasi Area ASM (/master/asm-rotations).
+     *
+     * Aman dijalankan ulang (tanpa data ganda, tanpa melanggar "ASM sama + area sama tidak boleh
+     * beririsan"):
+     * - Rotasi milik akun ASM trial (username asm.* dari seedMasterUsers) dibuat ULANG setiap run
+     *   dari jadwal tetap relatif hari ini (rotasi lama mereka dihapus permanen lebih dulu).
+     * - ASM lain (mis. akun demo "asm", asm1/asm2 bila ada) TIDAK diubah: bila sudah punya rotasi
+     *   berjalan, dibiarkan; bila belum dan punya area akun, dibuatkan satu rotasi berjalan di
+     *   area akunnya (hanya bila tidak beririsan dengan rotasinya yang lain).
+     *
+     * Hasil: rotasi berjalan untuk ASM aktif, satu area dipegang dua ASM hari ini (Surabaya Pusat),
+     * satu ASM memegang dua area sekaligus (Rina Kusuma: Mojokerto Kota & Mojokerto Kabupaten),
+     * satu rotasi selesai tepat hari ini (masih Berjalan), riwayat selesai 1–6 bulan lalu, rotasi
+     * akan datang 1–4 minggu lagi (> 1 halaman), beberapa area tanpa ASM, satu catatan panjang.
+     */
+    private function seedMasterAsmRotations(): void
+    {
+        $this->command->info('🔁 Seeding data untuk halaman Rotasi Area ASM...');
+
+        $areas = Area::pluck('id', 'name');
+        $asms = User::where('role', User::ROLE_ASM)->where('username', 'like', 'asm.%')->get()->keyBy('username');
+        $masterId = User::where('role', User::ROLE_MASTER)->orderBy('id')->value('id');
+        $today = CarbonImmutable::now(AsmAreaRotation::TIMEZONE)->startOfDay();
+        $d = fn (int $days) => $today->addDays($days)->toDateString();
+
+        $longNote = 'Rotasi pengganti sementara selama ASM sebelumnya cuti panjang. Fokus: penagihan konsinyasi '
+            .'yang tertunda di pasar tradisional, pendampingan sales baru, dan pemetaan ulang outlet di wilayah '
+            .'perbatasan yang belum punya titik lokasi. Evaluasi bersama Master setiap akhir bulan.';
+
+        // [username, area, mulai (hari dari hari ini), selesai (null = tanpa batas), catatan]
+        $plan = [
+            // Riwayat selesai (1–6 bulan lalu): dua per ASM aktif, berurutan tanpa beririsan.
+            ...collect(['asm.surabaya', 'asm.malang', 'asm.sidoarjo', 'asm.gresik', 'asm.pasuruan', 'asm.mojokerto',
+                'asm.lamongan', 'asm.bangkalan', 'asm.sampang', 'asm.pamekasan'])
+                ->flatMap(fn (string $u, int $i) => [
+                    [$u, ['Jombang', 'Gresik', 'Lamongan', 'Sidoarjo', 'Pasuruan'][$i % 5], -180, -121, null],
+                    [$u, ['Malang Kabupaten', 'Bangkalan', 'Surabaya Barat', 'Mojokerto Kabupaten', 'Surabaya Timur'][$i % 5], -120, -31, $i === 0 ? 'Serah terima ke ASM baru setelah evaluasi kuartal.' : null],
+                ])->all(),
+            // ASM nonaktif: hanya riwayat.
+            ['asm.jombang', 'Jombang', -150, -60, 'Akun dinonaktifkan setelah rotasi selesai.'],
+            ['asm.bojonegoro', 'Bojonegoro', -170, -90, null],
+            ['asm.tuban', 'Tuban', -160, -100, null],
+
+            // Berjalan hari ini.
+            ['asm.surabaya', 'Surabaya Pusat', -30, 6, 'Lanjut ke Surabaya Timur minggu depan.'],
+            ['asm.bangkalan', 'Surabaya Pusat', -10, null, 'Area padat: dipegang bersama Budi Santoso.'], // satu area, dua ASM
+            ['asm.malang', 'Malang Kota', -30, null, null],
+            ['asm.sidoarjo', 'Sidoarjo', -30, 13, null],
+            ['asm.gresik', 'Gresik', -30, 0, 'Selesai hari ini (masih dihitung Berjalan).'],
+            ['asm.pasuruan', 'Pasuruan', -30, null, null],
+            ['asm.mojokerto', 'Mojokerto Kota', -30, 20, null],
+            ['asm.mojokerto', 'Mojokerto Kabupaten', -15, 20, 'Pegang dua area sekaligus (Mojokerto Kota & Kabupaten).'], // satu ASM, dua area
+            ['asm.lamongan', 'Lamongan', -30, null, $longNote],
+            ['asm.pamekasan', 'Malang Kabupaten', -30, 27, null],
+            ['asm.sampang', 'Jombang', -5, 20, null],
+
+            // Akan datang (1–4 minggu lagi), sesudah rotasi berjalan ASM itu selesai.
+            ['asm.surabaya', 'Surabaya Timur', 7, 90, null],
+            ['asm.gresik', 'Surabaya Barat', 1, 60, 'Mulai besok (Akan datang).'],
+            ['asm.sidoarjo', 'Mojokerto Kabupaten', 14, 120, null],
+            ['asm.sampang', 'Jombang', 21, 110, null],
+            ['asm.mojokerto', 'Bangkalan', 28, null, null],
+        ];
+
+        $trialIds = $asms->pluck('id')->all();
+        AsmAreaRotation::withTrashed()->whereIn('asm_id', $trialIds)->forceDelete();
+
+        $created = 0;
+        foreach ($plan as [$username, $areaName, $start, $end, $note]) {
+            $asm = $asms->get($username);
+            $areaId = $areas->get($areaName);
+            if (! $asm || ! $areaId) {
+                continue;
+            }
+            AsmAreaRotation::create([
+                'asm_id' => $asm->id,
+                'area_id' => $areaId,
+                'start_date' => $d($start),
+                'end_date' => $end === null ? null : $d($end),
+                'notes' => $note,
+                'created_by' => $masterId,
+                'ended_by' => $end !== null && $end < 0 ? $masterId : null,
+            ]);
+            $created++;
+        }
+
+        // ASM lain yang aktif (bukan akun trial): jangan ubah rotasi yang sudah ada.
+        $others = User::where('role', User::ROLE_ASM)->operational()->whereNotIn('id', $trialIds)->get(['id', 'username', 'area_id']);
+        $kept = 0;
+        foreach ($others as $asm) {
+            if (AsmAreaRotation::where('asm_id', $asm->id)->running()->exists()) {
+                $kept++;
+
+                continue;
+            }
+            if ($asm->area_id === null
+                || AsmAreaRotation::query()->overlappingForAsm($asm->id, $asm->area_id, $d(-30), null)->exists()) {
+                continue;
+            }
+            AsmAreaRotation::create([
+                'asm_id' => $asm->id, 'area_id' => $asm->area_id, 'start_date' => $d(-30),
+                'notes' => 'Rotasi awal (dibuat TrialSeeder).', 'created_by' => $masterId,
+            ]);
+            $created++;
+        }
+
+        $uncovered = Area::where('is_active', true)->uncoveredToday()->orderBy('name')->pluck('name');
+        $this->command->info("📈 {$created} rotasi dibuat, {$kept} rotasi berjalan ASM lain dibiarkan. Total rotasi: "
+            .AsmAreaRotation::count().'. Area tanpa ASM hari ini: '.($uncovered->join(', ') ?: '-'));
     }
 
     /** Penanda baris absen buatan seeder ini (hanya baris ini yang dibuat/diubah/dihapus saat diulang). */

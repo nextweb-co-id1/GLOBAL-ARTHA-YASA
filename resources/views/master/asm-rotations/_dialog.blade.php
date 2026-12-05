@@ -3,7 +3,7 @@
     Mobile: panel muncul dari bawah; desktop: di tengah. Tanpa ikon, tanpa blur.
     Tutup dengan Escape (di elemen induk), klik overlay, atau Batal. Fokus dikunci (trap).
 
-    State induk: dialog, mode ('end' | 'delete'), target {asm, area, start, endUrl, deleteUrl},
+    State induk: dialog, mode ('end' | 'delete'), target {asm, area, status, period, start, endUrl, deleteUrl},
     endDate, submitting, close(), trap(), $refs.dialog (tombol Batal ditandai data-dialog-cancel).
 --}}
 @php
@@ -51,17 +51,30 @@
             </form>
         </template>
 
-        {{-- Hapus rotasi terjadwal --}}
+        {{-- Hapus rotasi (soft delete). Pesan menjelaskan dampak sesuai status. --}}
         <template x-if="mode === 'delete'">
             <form method="POST" x-bind:action="target.deleteUrl" x-on:submit="submitting = true">
                 @csrf
                 @method('DELETE')
                 <h2 id="rotation-dialog-title" class="text-lg font-semibold text-slate-900 dark:text-slate-100">Hapus rotasi</h2>
-                <p id="rotation-dialog-desc" class="mt-2 break-words text-sm text-slate-600 dark:text-slate-400">
-                    Hapus rotasi terjadwal <span class="font-semibold text-slate-900 dark:text-slate-100" x-text="target.asm"></span>
-                    di area <span class="font-semibold text-slate-900 dark:text-slate-100" x-text="target.area"></span>?
-                    Rotasi ini belum dimulai dan akan dihapus permanen.
-                </p>
+                <div id="rotation-dialog-desc" class="mt-2 space-y-2 break-words text-sm text-slate-600 dark:text-slate-400">
+                    <p>
+                        Rotasi <span class="font-semibold text-slate-900 dark:text-slate-100" x-text="target.asm"></span>
+                        di area <span class="font-semibold text-slate-900 dark:text-slate-100" x-text="target.area"></span>
+                        (<span x-text="target.period"></span>).
+                    </p>
+                    <p x-show="target.status === 'selesai'" class="font-medium text-slate-900 dark:text-slate-100">
+                        Rotasi ini sudah selesai dan dipakai pada riwayat laporan. Yakin ingin menghapus?
+                    </p>
+                    <p x-show="target.status === 'berjalan'" class="font-medium text-slate-900 dark:text-slate-100">
+                        Rotasi ini sedang berjalan. Jika dihapus, <span x-text="target.asm"></span> langsung tidak bisa
+                        melihat data area <span x-text="target.area"></span> lagi. Yakin ingin menghapus?
+                    </p>
+                    <p x-show="target.status === 'terjadwal'" class="font-medium text-slate-900 dark:text-slate-100">
+                        Rotasi ini belum dimulai. Yakin ingin menghapus?
+                    </p>
+                    <p class="text-xs">Rotasi yang dihapus tidak tampil di daftar dan tidak dipakai untuk akses ASM, tetapi tetap tersimpan di database.</p>
+                </div>
 
                 <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     <button type="button" data-dialog-cancel x-on:click="close()" class="{{ $dialogOutline }}" x-bind:disabled="submitting">Batal</button>

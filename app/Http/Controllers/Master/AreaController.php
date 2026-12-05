@@ -20,8 +20,8 @@ class AreaController extends Controller
 
         $areas = Area::query()
             ->withCount('users')
-            // ASM dari rotasi yang berjalan hari ini (lihat Area::currentAsm()).
-            ->with('currentAsm:users.id,users.name,users.username,users.is_active,users.approval_status')
+            // SEMUA ASM dari rotasi yang berjalan hari ini (lihat Area::currentAsms()).
+            ->with('currentAsms:users.id,users.name,users.username,users.is_active,users.approval_status')
             ->when($filters['q'] !== '', function (Builder $q) use ($filters) {
                 $term = '%'.addcslashes($filters['q'], '%_\\').'%';
                 $q->where(fn (Builder $w) => $w->where('name', 'like', $term)->orWhere('description', 'like', $term));
@@ -72,7 +72,7 @@ class AreaController extends Controller
 
     public function edit(Area $area): View
     {
-        $area->loadCount('users')->loadMissing('currentAsm:users.id,users.name,users.username,users.is_active,users.approval_status');
+        $area->loadCount('users')->loadMissing('currentAsms:users.id,users.name,users.username,users.is_active,users.approval_status');
         return view('master.areas.edit', compact('area'));
     }
 

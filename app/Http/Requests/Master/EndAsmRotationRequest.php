@@ -20,7 +20,7 @@ class EndAsmRotationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'end_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 
@@ -30,7 +30,7 @@ class EndAsmRotationRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'end_date.date' => 'Format tanggal selesai tidak valid.',
+            'end_date.date_format' => 'Format tanggal selesai tidak valid.',
         ];
     }
 }

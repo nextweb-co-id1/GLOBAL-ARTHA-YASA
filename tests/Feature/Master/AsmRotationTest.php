@@ -115,51 +115,104 @@ class AsmRotationTest extends TestCase
         $this->assertSame(AsmAreaRotation::STATUS_RUNNING, $rotation->status);
     }
 
-    public function test_overlapping_rotation_in_same_area_is_rejected(): void
+    public function test_two_asms_can_hold_the_same_area_on_the_same_dates(): void
     {
-        $other = User::factory()->asm()->create(['name' => 'Budi']);
+        $budi = User::factory()->asm()->create(['name' => 'Budi']);
         $this->rotation(['start_date' => F::day(-10), 'end_date' => F::day(20)]);
 
-        $this->actingAs($this->master)->from('/master/asm-rotations/create')
-            ->post('/master/asm-rotations', $this->payload(['asm_id' => $other->id, 'start_date' => F::day(5)]))
-            ->assertRedirect('/master/asm-rotations/create')
-            ->assertSessionHasErrors([
-                'area_id' => 'Area Mojosari masih dipegang Suwanto sampai '.AsmAreaRotation::formatDate(\Carbon\Carbon::parse(F::day(20))).'.',
-            ]);
+        // Aturan 5a: satu area BOLEH dipegang lebih dari satu ASM di tanggal yang sama.
+        $this->actingAs($this->master)
+            ->post('/master/asm-rotations', $this->payload(['asm_id' => $budi->id, 'start_date' => F::day(-10), 'end_date' => F::day(20)]))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('master.asm-rotations.index'));
 
-        $this->assertSame(1, AsmAreaRotation::count());
+        $this->assertSame(2, AsmAreaRotation::where('area_id', $this->area->id)->running()->count());
 
-        // Tanpa tanggal selesai: "sampai sekarang".
-        AsmAreaRotation::query()->delete();
-        $this->rotation(['start_date' => F::day(-10), 'end_date' => null]);
-        $this->actingAs($this->master)->from('/master/asm-rotations/create')
-            ->post('/master/asm-rotations', $this->payload(['asm_id' => $other->id, 'start_date' => F::day(5)]))
-            ->assertSessionHasErrors(['area_id' => 'Area Mojosari masih dipegang Suwanto sampai sekarang.']);
+        // Keduanya melihat data area itu lewat AsmScope.
+        $this->assertSame([$this->area->id], \App\Support\AsmScope::for($this->asm->fresh())->areaIds());
+        $this->assertSame([$this->area->id], \App\Support\AsmScope::for($budi->fresh())->areaIds());
+
+        // Halaman Area menampilkan semua ASM aktif hari ini.
+        $this->assertSame(['Budi', 'Suwanto'], $this->area->currentAsms()->pluck('users.name')->all());
+        $this->actingAs($this->master)->get('/master/areas')
+            ->assertOk()->assertSeeInOrder(['ASM aktif hari ini', 'Mojosari', 'Budi', 'Suwanto']);
     }
 
-    public function test_non_overlapping_rotation_in_same_area_is_allowed(): void
+    public function test_same_asm_same_area_overlapping_dates_is_rejected(): void
     {
-        $other = User::factory()->asm()->create();
+        $this->rotation(['start_date' => F::day(-10), 'end_date' => F::day(20)]);
+        $msg = 'Suwanto sudah punya rotasi di area Mojosari pada '
+            .AsmAreaRotation::formatDate(\Carbon\Carbon::parse(F::day(-10))).' – '.AsmAreaRotation::formatDate(\Carbon\Carbon::parse(F::day(20)))
+            .'. Satu ASM tidak boleh punya dua rotasi di area yang sama dengan tanggal beririsan.';
+
+        // Tambah: ASM sama + area sama + tanggal beririsan (batas: hari terakhir sama) ditolak.
+        $this->actingAs($this->master)->from('/master/asm-rotations/create')
+            ->post('/master/asm-rotations', $this->payload(['start_date' => F::day(20), 'end_date' => F::day(40)]))
+            ->assertRedirect('/master/asm-rotations/create')
+            ->assertSessionHasErrors(['asm_id' => $msg]);
+
+        // Tanpa tanggal selesai = beririsan dengan semua tanggal sesudahnya.
+        $this->actingAs($this->master)->from('/master/asm-rotations/create')
+            ->post('/master/asm-rotations', $this->payload(['start_date' => F::day(-30), 'end_date' => '']))
+            ->assertSessionHasErrors('asm_id');
+
+        // Tepat setelahnya (tidak beririsan) diterima.
+        $this->actingAs($this->master)
+            ->post('/master/asm-rotations', $this->payload(['start_date' => F::day(21), 'end_date' => F::day(40)]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(2, AsmAreaRotation::count());
+
+        // Ubah: memperpanjang rotasi baru ke belakang sampai beririsan ditolak.
+        $second = AsmAreaRotation::latest('id')->first();
+        $this->actingAs($this->master)->from("/master/asm-rotations/{$second->id}/edit")
+            ->put("/master/asm-rotations/{$second->id}", $this->payload(['start_date' => F::day(15), 'end_date' => F::day(40)]))
+            ->assertSessionHasErrors(['asm_id' => $msg]);
+        $this->assertSame(F::day(21), $second->fresh()->start_date->toDateString());
+    }
+
+    public function test_same_asm_different_area_overlapping_dates_is_accepted(): void
+    {
+        $sooko = Area::factory()->create(['name' => 'Sooko']);
+        $this->rotation(['start_date' => F::day(-10), 'end_date' => null]);
+
+        // Satu ASM boleh memegang beberapa area sekaligus (tanggal beririsan, area berbeda).
+        $this->actingAs($this->master)
+            ->post('/master/asm-rotations', $this->payload(['area_id' => $sooko->id, 'start_date' => F::day(-10), 'end_date' => '']))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Rotasi Suwanto di area Sooko berhasil disimpan.');
+
+        $this->assertSame(['Mojosari', 'Sooko'], $this->asm->activeAreas()->orderBy('areas.name')->pluck('areas.name')->all());
+        $this->assertEqualsCanonicalizing([$this->area->id, $sooko->id], \App\Support\AsmScope::for($this->asm->fresh())->areaIds());
+
+        // Ubah ke area berbeda dengan tanggal beririsan juga diterima.
+        $third = Area::factory()->create(['name' => 'Trowulan']);
+        $sookoRotation = AsmAreaRotation::where('area_id', $sooko->id)->firstOrFail();
+        $sookoRotation->update(['start_date' => F::day(5)]); // jadikan akan datang agar semua field bisa diubah
+        $this->actingAs($this->master)
+            ->put("/master/asm-rotations/{$sookoRotation->id}", $this->payload(['area_id' => $third->id, 'start_date' => F::day(5), 'end_date' => '']))
+            ->assertSessionHasNoErrors();
+        $this->assertSame($third->id, $sookoRotation->fresh()->area_id);
+    }
+
+    public function test_non_overlapping_rotation_for_same_asm_is_allowed(): void
+    {
         $this->rotation(['start_date' => F::day(-60), 'end_date' => F::day(-1)]);
 
         $this->actingAs($this->master)
-            ->post('/master/asm-rotations', $this->payload(['asm_id' => $other->id, 'start_date' => F::day(0)]))
+            ->post('/master/asm-rotations', $this->payload(['start_date' => F::day(0)]))
             ->assertSessionHasNoErrors();
 
         $this->assertSame(2, AsmAreaRotation::count());
     }
 
-    public function test_end_previous_option_ends_old_rotation_one_day_before(): void
+    public function test_end_previous_option_ends_asm_running_rotation_in_same_area(): void
     {
-        $other = User::factory()->asm()->create(['name' => 'Budi']);
         $old = $this->rotation(['start_date' => F::day(-30), 'end_date' => null]);
 
         $this->actingAs($this->master)
-            ->post('/master/asm-rotations', $this->payload([
-                'asm_id' => $other->id, 'start_date' => F::day(7), 'end_previous' => '1',
-            ]))
+            ->post('/master/asm-rotations', $this->payload(['start_date' => F::day(7), 'end_previous' => '1']))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('success', 'Rotasi Budi di area Mojosari berhasil disimpan.');
+            ->assertSessionHas('success', 'Rotasi Suwanto di area Mojosari berhasil disimpan.');
 
         $old->refresh();
         $this->assertSame(F::day(6), $old->end_date->toDateString());
@@ -169,26 +222,26 @@ class AsmRotationTest extends TestCase
 
     public function test_end_previous_cannot_cut_rotation_that_starts_later(): void
     {
-        $other = User::factory()->asm()->create();
-        // Rotasi terjadwal yang mulai setelah tanggal mulai baru tidak bisa "dipotong".
+        // Rotasi ASM ini di area ini yang mulai setelah tanggal mulai baru tidak bisa "dipotong".
         $this->rotation(['start_date' => F::day(10), 'end_date' => F::day(40)], 'scheduled');
 
         $this->actingAs($this->master)->from('/master/asm-rotations/create')
-            ->post('/master/asm-rotations', $this->payload(['asm_id' => $other->id, 'start_date' => F::day(5), 'end_previous' => '1']))
-            ->assertSessionHasErrors('area_id');
+            ->post('/master/asm-rotations', $this->payload(['start_date' => F::day(5), 'end_previous' => '1']))
+            ->assertSessionHasErrors('asm_id');
 
         $this->assertSame(1, AsmAreaRotation::count());
     }
 
-    public function test_one_asm_can_hold_two_areas(): void
+    public function test_asm_can_hold_different_areas_in_different_periods(): void
     {
-        $second = Area::factory()->create(['name' => 'Sooko']);
+        $sooko = Area::factory()->create(['name' => 'Sooko']);
 
-        $this->actingAs($this->master)->post('/master/asm-rotations', $this->payload())->assertSessionHasNoErrors();
-        $this->actingAs($this->master)->post('/master/asm-rotations', $this->payload(['area_id' => $second->id]))->assertSessionHasNoErrors();
+        $this->actingAs($this->master)->post('/master/asm-rotations', $this->payload(['start_date' => F::day(-20), 'end_date' => F::day(-1)]))->assertSessionHasNoErrors();
+        $this->actingAs($this->master)->post('/master/asm-rotations', $this->payload(['area_id' => $sooko->id]))->assertSessionHasNoErrors();
 
-        $this->assertSame(['Mojosari', 'Sooko'], $this->asm->activeAreas()->orderBy('areas.name')->pluck('areas.name')->all());
-        $this->assertSame('Suwanto', $second->currentAsm?->name);
+        $this->assertSame(['Sooko'], $this->asm->activeAreas()->pluck('areas.name')->all());
+        $this->assertSame(['Suwanto'], $sooko->currentAsms()->pluck('users.name')->all());
+        $this->assertSame([], $this->area->currentAsms()->pluck('users.name')->all());
     }
 
     /**
@@ -249,21 +302,29 @@ class AsmRotationTest extends TestCase
             ->assertSessionHasErrors(['end_date' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.']);
     }
 
-    public function test_create_form_prefills_area_and_sends_holder_data(): void
+    public function test_create_form_uses_searchable_selects_with_only_active_options(): void
     {
         $holder = User::factory()->asm()->create(['name' => 'Budi']);
         $this->rotation(['asm_id' => $holder->id, 'start_date' => F::day(-30)]);
+        User::factory()->asm()->inactive()->create(['name' => 'Nonaktif Satu']);
+        Area::factory()->create(['name' => 'Area Tutup', 'is_active' => false]);
 
         $response = $this->actingAs($this->master)->get('/master/asm-rotations/create?area_id='.$this->area->id);
 
         $response->assertOk()
             ->assertSeeInOrder(['PENUGASAN', 'Tambah Rotasi', 'Kembali ke daftar', 'Data rotasi'])
-            ->assertSee('<option value="'.$this->area->id.'" selected>', false)
-            ->assertSee('Akhiri rotasi ASM sebelumnya sehari sebelum tanggal mulai')
-            ->assertSee('Kosongkan jika belum ditentukan.');
+            ->assertSee('Kosongkan jika belum ditentukan.')
+            ->assertDontSee('Nonaktif Satu')
+            ->assertDontSee('Area Tutup');
 
-        $response->assertViewHas('areaHolders', fn ($h) => $h[$this->area->id]['asm'] === 'Budi');
-        $response->assertViewHas('asmAreas', fn ($a) => $a[$holder->id] === ['Mojosari'] && $a[$this->asm->id] === []);
+        // ASM & Area = <x-searchable-select>; area dari ?area_id= tampil terpilih.
+        $html = $response->getContent();
+        $this->assertMatchesRegularExpression('/<input type="hidden"[^>]*name="asm_id"[^>]*data-searchable-select/s', $html);
+        $this->assertMatchesRegularExpression('/<input type="hidden"[^>]*name="area_id"[^>]*value="'.$this->area->id.'"[^>]*data-searchable-select/s', $html);
+
+        $response->assertViewHas('areaHolders', fn ($h) => $h[$this->area->id][0]['asm'] === 'Budi');
+        $response->assertViewHas('asmRotations', fn ($a) => $a[$holder->id][0]['area'] === 'Mojosari' && ! isset($a[$this->asm->id]));
+        $response->assertViewHas('asmOptions', fn ($o) => array_key_exists((string) $this->asm->id, $o));
     }
 
     // ---------------------------------------------------------------------
@@ -290,22 +351,45 @@ class AsmRotationTest extends TestCase
         ]);
     }
 
-    public function test_update_rejects_overlap_but_ignores_itself(): void
+    public function test_update_rejects_asm_overlap_but_ignores_itself(): void
     {
         $rotation = $this->rotation(['start_date' => F::day(10), 'end_date' => F::day(40)], 'scheduled');
-        $this->rotation(['asm_id' => User::factory()->asm()->create(['name' => 'Budi'])->id, 'start_date' => F::day(50), 'end_date' => null], 'scheduled');
+        $this->rotation(['start_date' => F::day(50), 'end_date' => null], 'scheduled'); // ASM & area sama, sesudahnya
 
-        // Mengubah catatan saja (periode beririsan dengan dirinya sendiri) boleh.
+        // Edit tanpa mengubah tanggal (periode "beririsan" dengan dirinya sendiri) boleh.
         $this->actingAs($this->master)
             ->put("/master/asm-rotations/{$rotation->id}", $this->payload(['start_date' => F::day(10), 'end_date' => F::day(40), 'notes' => 'Ok']))
             ->assertSessionHasNoErrors();
+        $this->assertSame('Ok', $rotation->fresh()->notes);
 
-        // Memperpanjang sampai beririsan dengan rotasi Budi ditolak.
+        // Memperpanjang sampai beririsan dengan rotasi ASM & area yang sama ditolak.
         $this->actingAs($this->master)->from("/master/asm-rotations/{$rotation->id}/edit")
             ->put("/master/asm-rotations/{$rotation->id}", $this->payload(['start_date' => F::day(10), 'end_date' => F::day(60)]))
-            ->assertSessionHasErrors(['area_id' => 'Area Mojosari masih dipegang Budi sampai sekarang.']);
-
+            ->assertSessionHasErrors(['asm_id']);
         $this->assertSame(F::day(40), $rotation->fresh()->end_date->toDateString());
+
+        // ASM lain di area & tanggal yang sama tetap boleh (aturan 5a).
+        $budi = User::factory()->asm()->create();
+        $this->rotation(['asm_id' => $budi->id, 'start_date' => F::day(10), 'end_date' => F::day(40)], 'scheduled');
+        $this->actingAs($this->master)
+            ->put("/master/asm-rotations/{$rotation->id}", $this->payload(['start_date' => F::day(12), 'end_date' => F::day(40)]))
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_running_rotation_end_date_cannot_overlap_asm_next_rotation_in_same_area(): void
+    {
+        $rotation = $this->rotation(['start_date' => F::day(-10), 'end_date' => F::day(5)]);
+        $this->rotation(['start_date' => F::day(10), 'end_date' => null], 'scheduled');
+        // Rotasi ASM ini di area lain tidak membatasi.
+        $this->rotation(['area_id' => Area::factory()->create()->id, 'start_date' => F::day(6), 'end_date' => null], 'scheduled');
+
+        $this->actingAs($this->master)->from("/master/asm-rotations/{$rotation->id}/edit")
+            ->put("/master/asm-rotations/{$rotation->id}", ['end_date' => F::day(15)])
+            ->assertSessionHasErrors('end_date');
+
+        $this->actingAs($this->master)
+            ->put("/master/asm-rotations/{$rotation->id}", ['end_date' => F::day(9)])
+            ->assertSessionHasNoErrors();
     }
 
     public function test_running_rotation_can_only_change_end_date_and_notes(): void
@@ -343,52 +427,84 @@ class AsmRotationTest extends TestCase
             ->assertSessionHasErrors('end_date');
     }
 
-    public function test_finished_rotation_cannot_be_edited_or_deleted(): void
+    public function test_finished_rotation_can_be_edited_with_rules_still_applied(): void
     {
-        $rotation = $this->rotation([], 'finished');
-        $end = $rotation->end_date->toDateString();
+        $rotation = $this->rotation(['start_date' => F::day(-90), 'end_date' => F::day(-60)], 'finished');
+        $this->rotation(['start_date' => F::day(-50), 'end_date' => F::day(-20)], 'finished'); // ASM & area sama
 
         $this->actingAs($this->master)->get("/master/asm-rotations/{$rotation->id}/edit")
-            ->assertRedirect(route('master.asm-rotations.index'))
-            ->assertSessionHas('error', 'Rotasi yang sudah selesai tidak bisa diubah.');
+            ->assertOk()
+            ->assertSee('Rotasi ini sudah selesai dan dipakai pada riwayat laporan.');
 
         $this->actingAs($this->master)
-            ->put("/master/asm-rotations/{$rotation->id}", $this->payload(['end_date' => F::day(5)]))
-            ->assertRedirect(route('master.asm-rotations.index'))
-            ->assertSessionHas('error', 'Rotasi yang sudah selesai tidak bisa diubah.');
+            ->put("/master/asm-rotations/{$rotation->id}", $this->payload(['start_date' => F::day(-95), 'end_date' => F::day(-60), 'notes' => 'Koreksi']))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+        $this->assertSame([F::day(-95), 'Koreksi'], [$rotation->fresh()->start_date->toDateString(), $rotation->fresh()->notes]);
 
-        $this->actingAs($this->master)->from('/master/asm-rotations?status=selesai')
-            ->delete("/master/asm-rotations/{$rotation->id}")
-            ->assertSessionHas('error', 'Hanya rotasi terjadwal yang bisa dihapus.');
+        // Validasi tanggal tetap berlaku.
+        $this->actingAs($this->master)->from("/master/asm-rotations/{$rotation->id}/edit")
+            ->put("/master/asm-rotations/{$rotation->id}", $this->payload(['start_date' => F::day(-60), 'end_date' => F::day(-90)]))
+            ->assertSessionHasErrors(['end_date' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.']);
 
+        // Aturan 5b tetap berlaku.
+        $this->actingAs($this->master)->from("/master/asm-rotations/{$rotation->id}/edit")
+            ->put("/master/asm-rotations/{$rotation->id}", $this->payload(['start_date' => F::day(-90), 'end_date' => F::day(-40)]))
+            ->assertSessionHasErrors('asm_id');
+
+        // ASM rotasi lama yang kini nonaktif tetap bisa disimpan (mis. ubah catatan) ...
+        $this->asm->update(['is_active' => false]);
+        $this->actingAs($this->master)
+            ->put("/master/asm-rotations/{$rotation->id}", $this->payload(['start_date' => F::day(-95), 'end_date' => F::day(-60), 'notes' => 'Catatan baru']))
+            ->assertSessionHasNoErrors();
+        // ... tetapi memilih ASM nonaktif lain ditolak.
+        $other = User::factory()->asm()->inactive()->create();
+        $this->actingAs($this->master)->from("/master/asm-rotations/{$rotation->id}/edit")
+            ->put("/master/asm-rotations/{$rotation->id}", $this->payload(['asm_id' => $other->id, 'start_date' => F::day(-95), 'end_date' => F::day(-60)]))
+            ->assertSessionHasErrors(['asm_id' => 'ASM harus akun ASM yang aktif dan sudah disetujui.']);
+
+        // Rotasi selesai tidak bisa "diakhiri".
         $this->actingAs($this->master)->from('/master/asm-rotations?status=selesai')
             ->patch("/master/asm-rotations/{$rotation->id}/end")
             ->assertSessionHas('error', 'Hanya rotasi yang sedang berjalan yang bisa diakhiri.');
-
-        $this->assertModelExists($rotation);
-        $this->assertSame($end, $rotation->fresh()->end_date->toDateString());
     }
 
     // ---------------------------------------------------------------------
     // Hapus & akhiri
     // ---------------------------------------------------------------------
 
-    public function test_scheduled_rotation_can_be_deleted_but_running_cannot(): void
+    public function test_any_rotation_can_be_soft_deleted(): void
     {
-        $scheduled = $this->rotation([], 'scheduled');
+        $finished = $this->rotation(['start_date' => F::day(-90), 'end_date' => F::day(-60)], 'finished');
+        $running = $this->rotation(['start_date' => F::day(-5), 'end_date' => F::day(5)]);
+        $scheduled = $this->rotation(['start_date' => F::day(10), 'end_date' => null], 'scheduled');
 
-        $this->actingAs($this->master)->from('/master/asm-rotations')
-            ->delete("/master/asm-rotations/{$scheduled->id}")
-            ->assertRedirect('/master/asm-rotations')
-            ->assertSessionHas('success', 'Rotasi Suwanto di area Mojosari berhasil dihapus.');
+        // Dialog konfirmasi menjelaskan dampaknya per status.
+        $this->actingAs($this->master)->get('/master/asm-rotations')
+            ->assertSee('Rotasi ini sudah selesai dan dipakai pada riwayat laporan. Yakin ingin menghapus?')
+            ->assertSee('Rotasi ini sedang berjalan.');
 
-        $this->assertModelMissing($scheduled);
+        $this->assertSame([$this->area->id], \App\Support\AsmScope::for($this->asm->fresh())->areaIds());
 
-        $running = $this->rotation();
-        $this->actingAs($this->master)->from('/master/asm-rotations')
-            ->delete("/master/asm-rotations/{$running->id}")
-            ->assertSessionHas('error', 'Hanya rotasi terjadwal yang bisa dihapus.');
-        $this->assertModelExists($running);
+        foreach ([$finished, $running, $scheduled] as $rotation) {
+            $this->actingAs($this->master)->from('/master/asm-rotations')
+                ->delete("/master/asm-rotations/{$rotation->id}")
+                ->assertRedirect('/master/asm-rotations')
+                ->assertSessionHas('success', 'Rotasi Suwanto di area Mojosari berhasil dihapus.');
+            $this->assertSoftDeleted($rotation);
+        }
+
+        // Tidak tampil di daftar, tidak dipakai AsmScope, masih ada di database.
+        $this->assertSame(0, AsmAreaRotation::count());
+        $this->assertSame(3, AsmAreaRotation::withTrashed()->count());
+        $this->assertSame([], \App\Support\AsmScope::for($this->asm->fresh())->areaIds());
+        $this->assertSame([], $this->area->currentAsms()->pluck('users.id')->all());
+        $this->actingAs($this->master)->get('/master/asm-rotations')->assertSee('Belum ada rotasi area.');
+        $this->actingAs($this->master)->get("/master/asm-rotations/{$running->id}/edit")->assertNotFound();
+
+        // Rotasi terhapus tidak dihitung bentrok.
+        $this->actingAs($this->master)->post('/master/asm-rotations', $this->payload(['start_date' => F::day(-5)]))
+            ->assertSessionHasNoErrors();
     }
 
     public function test_running_rotation_can_be_ended(): void
@@ -441,7 +557,7 @@ class AsmRotationTest extends TestCase
         ]);
 
         $this->assertSame('terjadwal', $make(1, null)->status);
-        $this->assertSame('Terjadwal', $make(1, 5)->status_label);
+        $this->assertSame('Akan datang', $make(1, 5)->status_label);
         $this->assertSame('berjalan', $make(0, null)->status);
         $this->assertSame('berjalan', $make(-5, 0)->status);
         $this->assertSame('berjalan', $make(-5, 5)->status);
@@ -450,12 +566,37 @@ class AsmRotationTest extends TestCase
 
         // Scope sejalan dengan accessor.
         $running = $this->rotation(['start_date' => F::day(-5), 'end_date' => F::day(0)]);
-        $scheduled = $this->rotation(['area_id' => Area::factory()->create()->id], 'scheduled');
-        $finished = $this->rotation(['area_id' => Area::factory()->create()->id], 'finished');
+        $scheduled = $this->rotation(['start_date' => F::day(1), 'end_date' => F::day(9)], 'scheduled');
+        $finished = $this->rotation(['start_date' => F::day(-30), 'end_date' => F::day(-6)], 'finished');
 
         $this->assertSame([$running->id], AsmAreaRotation::running()->pluck('id')->all());
         $this->assertSame([$scheduled->id], AsmAreaRotation::scheduled()->pluck('id')->all());
         $this->assertSame([$finished->id], AsmAreaRotation::finished()->pluck('id')->all());
+    }
+
+    public function test_status_boundaries_follow_jakarta_today(): void
+    {
+        // 23.30 WIB tanggal 10 = masih 16.30 UTC tanggal 10; 00.30 WIB tanggal 11 = 17.30 UTC tanggal 10.
+        \Illuminate\Support\Carbon::setTestNow(\Carbon\CarbonImmutable::parse('2026-12-10 23:30', 'Asia/Jakarta'));
+        try {
+            $endsToday = $this->rotation(['start_date' => '2026-12-01', 'end_date' => '2026-12-10']);
+            $startsTomorrow = $this->rotation(['area_id' => Area::factory()->create()->id, 'start_date' => '2026-12-11', 'end_date' => null], 'scheduled');
+
+            $this->assertSame('berjalan', $endsToday->fresh()->status);   // selesai hari ini = masih Berjalan
+            $this->assertSame('terjadwal', $startsTomorrow->fresh()->status); // mulai besok = Akan datang
+            $this->assertSame([$this->area->id], \App\Support\AsmScope::for($this->asm->fresh())->areaIds());
+
+            $this->actingAs($this->master)->get('/master/asm-rotations?status=berjalan')
+                ->assertViewHas('rotations', fn ($p) => collect($p->items())->pluck('id')->all() === [$endsToday->id]);
+
+            // Lewat tengah malam WIB (UTC masih tanggal 10): rotasi pertama Selesai, kedua Berjalan.
+            \Illuminate\Support\Carbon::setTestNow(\Carbon\CarbonImmutable::parse('2026-12-11 00:30', 'Asia/Jakarta'));
+            $this->assertSame('selesai', $endsToday->fresh()->status);
+            $this->assertSame('berjalan', $startsTomorrow->fresh()->status);
+            $this->assertSame([$startsTomorrow->area_id], \App\Support\AsmScope::for($this->asm->fresh())->areaIds());
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
     }
 
     public function test_duration_and_period_labels(): void
@@ -479,43 +620,33 @@ class AsmRotationTest extends TestCase
     // Halaman daftar
     // ---------------------------------------------------------------------
 
-    public function test_index_shows_stats_alert_and_hides_finished_by_default(): void
+    public function test_index_shows_stats_alert_and_default_order(): void
     {
         $sooko = Area::factory()->create(['name' => 'Sooko']);
         Area::factory()->create(['name' => 'Area Tutup', 'is_active' => false]);
-        $budi = User::factory()->asm()->create(['name' => 'Budi Santoso']);
+        $budi = User::factory()->asm()->create(['name' => 'Budi Santoso', 'username' => 'budi.s']);
 
-        $this->rotation(['notes' => 'Catatan panjang untuk rotasi berjalan']);                // Mojosari, berjalan
-        $this->rotation(['asm_id' => $budi->id, 'area_id' => $sooko->id], 'scheduled');       // Sooko, terjadwal
-        $this->rotation(['area_id' => $sooko->id, 'start_date' => F::day(-90), 'end_date' => F::day(-60)]); // selesai
+        $running = $this->rotation(['start_date' => F::day(-10), 'notes' => 'Catatan panjang untuk rotasi berjalan']); // Mojosari, berjalan
+        $scheduled = $this->rotation(['asm_id' => $budi->id, 'area_id' => $sooko->id], 'scheduled');                   // Sooko, akan datang
+        $old = $this->rotation(['area_id' => $sooko->id, 'start_date' => F::day(-90), 'end_date' => F::day(-60)]);      // selesai lama
+        $recent = $this->rotation(['area_id' => $sooko->id, 'start_date' => F::day(-50), 'end_date' => F::day(-20)]);   // selesai terbaru
 
         $response = $this->actingAs($this->master)->get('/master/asm-rotations');
 
         $response->assertOk()
             ->assertSeeInOrder(['PENUGASAN', 'Rotasi Area ASM', 'Atur area kerja tiap Area Sales Manager per periode.', 'Tambah Rotasi'])
-            ->assertViewHas('stats', ['covered' => 1, 'areas' => 2, 'uncovered' => 1, 'scheduled' => 1])
-            ->assertSeeInOrder(['Area tercover', '1', 'dari 2', 'Punya ASM hari ini', 'Area tanpa ASM', '1', 'Perlu ditugaskan', 'Rotasi terjadwal', '1', 'Mulai dalam waktu dekat'])
-            ->assertSee('1 area belum punya ASM: Sooko.')
-            ->assertSee('href="'.e(route('master.asm-rotations.create', ['area_id' => $sooko->id])).'"', false)
-            // Berjalan dulu, lalu terjadwal; selesai disembunyikan.
-            ->assertSeeInOrder(['Mojosari', 'Berjalan', 'Sooko', 'Terjadwal'])
-            ->assertSee('Menampilkan 2 dari 3 rotasi')
+            ->assertViewHas('stats', ['running' => 1, 'scheduled' => 1, 'finished' => 2, 'uncovered' => 1, 'areas' => 2])
+            ->assertSeeInOrder(['Rotasi Berjalan Hari Ini', '1', 'Akan Datang', '1', 'Selesai', '2', 'Area Tanpa ASM Hari Ini', '1'])
+            ->assertSee('1 area belum punya ASM hari ini: Sooko.')
+            ->assertSee('4 rotasi ditemukan')
+            ->assertSee('Menampilkan 1–4 dari 4 rotasi')
             ->assertSee('title="Catatan panjang untuk rotasi berjalan"', false)
-            ->assertSee('Akhiri')
-            ->assertSee('Hapus');
+            ->assertDontSee('Atur ulang') // tanpa filter aktif
+            ->assertViewHas('rotations', fn ($p) => $p instanceof \Illuminate\Pagination\LengthAwarePaginator);
 
-        $this->actingAs($this->master)->get('/master/asm-rotations?status=selesai')
-            ->assertSee('Selesai')->assertSee('Menampilkan 1 dari 3 rotasi');
-
-        $this->actingAs($this->master)->get('/master/asm-rotations?status=semua')
-            ->assertSeeInOrder(['Berjalan', 'Terjadwal', 'Selesai'])
-            ->assertSee('Menampilkan 3 dari 3 rotasi');
-
-        $this->actingAs($this->master)->get('/master/asm-rotations?q=budi')
-            ->assertSee('Budi Santoso')->assertSee('Menampilkan 1 dari 3 rotasi');
-
-        $this->actingAs($this->master)->get('/master/asm-rotations?area='.$this->area->id)
-            ->assertSee('Menampilkan 1 dari 3 rotasi');
+        // Urutan default: Berjalan, Akan datang, lalu Selesai (terbaru dulu).
+        $response->assertViewHas('rotations', fn ($p) => collect($p->items())->pluck('id')->all()
+            === [$running->id, $scheduled->id, $recent->id, $old->id]);
     }
 
     public function test_area_with_deactivated_asm_counts_as_uncovered(): void
@@ -524,8 +655,8 @@ class AsmRotationTest extends TestCase
         $this->asm->update(['is_active' => false]);
 
         $this->actingAs($this->master)->get('/master/asm-rotations')
-            ->assertViewHas('stats', fn ($s) => $s['covered'] === 0 && $s['uncovered'] === 1)
-            ->assertSee('1 area belum punya ASM: Mojosari.');
+            ->assertViewHas('stats', fn ($s) => $s['uncovered'] === 1)
+            ->assertSee('1 area belum punya ASM hari ini: Mojosari.');
     }
 
     public function test_empty_state(): void
@@ -541,14 +672,12 @@ class AsmRotationTest extends TestCase
 
     public function test_user_detail_shows_active_rotation_areas(): void
     {
-        $sooko = Area::factory()->create(['name' => 'Sooko']);
         $this->rotation();
-        $this->rotation(['area_id' => $sooko->id]);
         $this->rotation(['area_id' => Area::factory()->create(['name' => 'Lama'])->id], 'finished');
 
         $this->actingAs($this->master)->get("/master/users/{$this->asm->id}")
             ->assertOk()
-            ->assertSeeInOrder(['Data kepegawaian', 'Area aktif (rotasi)', 'Mojosari, Sooko'])
+            ->assertSeeInOrder(['Data kepegawaian', 'Area aktif (rotasi)', 'Mojosari'])
             ->assertDontSee('Lama');
 
         $idle = User::factory()->asm()->create();

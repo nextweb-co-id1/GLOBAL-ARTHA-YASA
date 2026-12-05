@@ -22,6 +22,10 @@
     - client    : bool. Untuk halaman yang memuat data lewat fetch (mis. peta): form TIDAK dikirim;
                   setiap perubahan memicu event 'filter-bar:change' (bubbles) dengan detail
                   { name: value, ... } dari semua kolom form. Halaman yang menyimpan nilai ke URL.
+    - clear-label   : teks link pengosong filter (default "Hapus filter"), mis. "Atur ulang".
+    - mobile-toggle : bool. Di bawah md kolom filter disembunyikan di balik tombol "Filter"
+                      (dengan jumlah filter aktif dari active-count); md ke atas selalu tampil.
+    - active-count  : jumlah filter aktif untuk tombol "Filter" (opsional).
 
     Slot: kolom filter. Form sudah berupa grid: 1 kolom (mobile), 2 kolom (md), 6 kolom (lg),
     gap 12px. Atur lebar kolom lewat class anak (mis. md:col-span-2 lg:col-span-2).
@@ -42,11 +46,34 @@
     'clearUrl' => null,
     'grid' => 'md:grid-cols-2 lg:grid-cols-6',
     'client' => false,
+    'clearLabel' => 'Hapus filter',
+    'mobileToggle' => false,
+    'activeCount' => 0,
 ])
 
-<div {{ $attributes }}>
-    <form method="GET" action="{{ $action }}" role="search" aria-label="{{ $label }}"
+@php
+    $formId = 'filter-form-'.substr(md5($action.$label), 0, 8);
+@endphp
+
+<div {{ $attributes }} @if ($mobileToggle) x-data="{ filtersOpen: false }" @endif>
+    @if ($mobileToggle)
+        <button type="button" x-on:click="filtersOpen = ! filtersOpen"
+                aria-controls="{{ $formId }}" x-bind:aria-expanded="filtersOpen.toString()" aria-expanded="false"
+                x-bind:class="filtersOpen ? 'mb-3 border-blue-700 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-500/10 dark:text-blue-200' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800'"
+                class="inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 md:hidden dark:focus-visible:ring-blue-500">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+            </svg>
+            <span>Filter</span>
+            @if ($activeCount > 0)
+                <span class="tabular-nums text-slate-500 dark:text-slate-400">({{ $activeCount }})</span>
+            @endif
+        </button>
+    @endif
+    <form method="GET" action="{{ $action }}" role="search" aria-label="{{ $label }}" id="{{ $formId }}"
           @if ($client) data-filter-client @endif
+          {{-- mobile-toggle: tertutup sejak awal (tanpa kedip sebelum Alpine jalan); dibuka = !grid. --}}
+          @if ($mobileToggle) x-bind:class="filtersOpen ? '!grid' : ''" @endif
           x-data="{
               submitting: false,
               submit() {
@@ -79,7 +106,7 @@
           "
           x-on:pageshow.window="submitting = false; $root.querySelectorAll('[name]').forEach(el => el.disabled = false)"
           @endif
-          class="grid grid-cols-1 items-start gap-3 {{ $grid }}">
+          class="{{ $mobileToggle ? 'hidden md:grid' : 'grid' }} grid-cols-1 items-start gap-3 {{ $grid }}">
         @foreach ($hidden as $name => $value)
             @if (filled($value))
                 <input type="hidden" name="{{ $name }}" value="{{ $value }}">
@@ -97,7 +124,7 @@
             <p class="text-sm text-slate-600 dark:text-slate-400" aria-live="polite">{{ $summary }}</p>
             @if ($active)
                 <a href="{{ $clearUrl ?? $action }}"
-                   class="inline-flex min-h-[44px] items-center self-start rounded text-sm font-medium text-blue-700 hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:min-h-0 sm:self-auto dark:text-blue-400 dark:hover:text-blue-300 dark:focus-visible:ring-blue-500">Hapus filter</a>
+                   class="inline-flex min-h-[44px] items-center self-start rounded text-sm font-medium text-blue-700 hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:min-h-0 sm:self-auto dark:text-blue-400 dark:hover:text-blue-300 dark:focus-visible:ring-blue-500">{{ $clearLabel }}</a>
             @endif
         </div>
     @endif

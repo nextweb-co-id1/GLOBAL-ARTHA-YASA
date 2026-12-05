@@ -39,7 +39,11 @@ class SalesAreaRotation extends Model
 
     public const STATUS_FINISHED = AsmAreaRotation::STATUS_FINISHED;
 
-    public const STATUS_LABELS = AsmAreaRotation::STATUS_LABELS;
+    public const STATUS_LABELS = [
+        self::STATUS_RUNNING => 'Berjalan',
+        self::STATUS_SCHEDULED => 'Terjadwal',
+        self::STATUS_FINISHED => 'Selesai',
+    ];
 
     protected $fillable = [
         'sales_id',

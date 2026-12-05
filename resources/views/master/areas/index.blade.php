@@ -17,9 +17,9 @@
 
     $hasFilters = collect($filters)->contains(fn ($value) => $value !== '');
 
-    // ASM aktif = rotasi berjalan hari ini dengan ASM yang masih bisa bekerja.
-    $asmName = fn ($a) => $a->currentAsm?->name;
-    $asmUsable = fn ($a) => $a->currentAsm && $a->currentAsm->is_active && $a->currentAsm->isApproved();
+    // ASM aktif hari ini = semua ASM dengan rotasi berjalan (satu area boleh beberapa ASM).
+    // ASM yang tidak bisa bekerja (nonaktif / belum disetujui) diberi tanda "(nonaktif)".
+    $asmName = fn ($a) => $a->currentAsms->pluck('name')->join(', ');
 
     // Data dialog ubah status.
     $payload = fn ($a) => [
@@ -157,7 +157,7 @@
                             <tr class="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
                                 <th scope="col" class="w-12 py-3 pl-6 pr-3">No</th>
                                 <th scope="col" class="w-full px-3 py-3">Nama area</th>
-                                <th scope="col" class="whitespace-nowrap px-3 py-3">ASM saat ini</th>
+                                <th scope="col" class="whitespace-nowrap px-3 py-3">ASM aktif hari ini</th>
                                 <th scope="col" class="whitespace-nowrap px-3 py-3">Jumlah pengguna</th>
                                 <th scope="col" class="px-3 py-3">Status</th>
                                 <th scope="col" class="py-3 pl-3 pr-6 text-right">Aksi</th>
@@ -175,11 +175,10 @@
                                         @endif
                                     </td>
                                     <td class="whitespace-nowrap px-3 py-3">
-                                        @if ($asmName($a))
-                                            <span class="text-slate-900 dark:text-slate-100">{{ $asmName($a) }}</span>
-                                            @unless ($asmUsable($a))
-                                                <span class="text-xs text-slate-500 dark:text-slate-400">(nonaktif)</span>
-                                            @endunless
+                                        @if ($a->currentAsms->isNotEmpty())
+                                            @foreach ($a->currentAsms as $asmUser)
+                                                <span class="block text-slate-900 dark:text-slate-100">{{ $asmUser->name }}@unless ($asmUser->is_active && $asmUser->isApproved())<span class="text-xs text-slate-500 dark:text-slate-400"> (nonaktif)</span>@endunless</span>
+                                            @endforeach
                                         @else
                                             <span class="font-medium text-amber-700 dark:text-amber-400">Belum ada</span>
                                         @endif
@@ -216,13 +215,12 @@
 
                             <dl class="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white text-sm dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
                                 <div class="flex justify-between gap-4 px-3 py-2">
-                                    <dt class="shrink-0 text-slate-500 dark:text-slate-400">ASM saat ini</dt>
+                                    <dt class="shrink-0 text-slate-500 dark:text-slate-400">ASM aktif hari ini</dt>
                                     <dd class="min-w-0 break-words text-right">
-                                        @if ($asmName($a))
-                                            <span class="text-slate-900 dark:text-slate-100">{{ $asmName($a) }}</span>
-                                            @unless ($asmUsable($a))
-                                                <span class="text-xs text-slate-500 dark:text-slate-400">(nonaktif)</span>
-                                            @endunless
+                                        @if ($a->currentAsms->isNotEmpty())
+                                            @foreach ($a->currentAsms as $asmUser)
+                                                <span class="block text-slate-900 dark:text-slate-100">{{ $asmUser->name }}@unless ($asmUser->is_active && $asmUser->isApproved())<span class="text-xs text-slate-500 dark:text-slate-400"> (nonaktif)</span>@endunless</span>
+                                            @endforeach
                                         @else
                                             <span class="font-medium text-amber-700 dark:text-amber-400">Belum ada</span>
                                         @endif

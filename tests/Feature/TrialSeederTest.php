@@ -234,4 +234,62 @@ class TrialSeederTest extends TestCase
         $this->seed(TrialSeeder::class);
         $this->assertSame($first, \App\Models\Outlet::count());
     }
+
+    public function test_trial_seeder_seeds_asm_rotations_safely(): void
+    {
+        $this->seed(TrialSeeder::class);
+        $count = \App\Models\AsmAreaRotation::count();
+
+        // Lebih dari satu halaman (15 per halaman), ada semua status.
+        $this->assertGreaterThan(\App\Http\Controllers\Master\AsmRotationController::PER_PAGE, $count);
+        $this->assertGreaterThan(0, \App\Models\AsmAreaRotation::running()->count());
+        $this->assertGreaterThan(0, \App\Models\AsmAreaRotation::scheduled()->count());
+        $this->assertGreaterThan(0, \App\Models\AsmAreaRotation::finished()->count());
+
+        // Riwayat selesai 1–6 bulan lalu, akan datang 1–4 minggu lagi.
+        $today = \App\Models\AsmAreaRotation::today();
+        foreach (\App\Models\AsmAreaRotation::finished()->get() as $r) {
+            $this->assertGreaterThanOrEqual(30, \Carbon\Carbon::parse($r->end_date)->diffInDays($today));
+            $this->assertLessThanOrEqual(185, \Carbon\Carbon::parse($r->start_date)->diffInDays($today));
+        }
+        foreach (\App\Models\AsmAreaRotation::scheduled()->get() as $r) {
+            $days = \Carbon\Carbon::parse($today)->diffInDays($r->start_date);
+            $this->assertTrue($days >= 1 && $days <= 28, "Akan datang {$days} hari lagi");
+        }
+
+        // Semua ASM aktif trial punya rotasi berjalan; satu area dipegang dua ASM hari ini.
+        $activeAsms = User::where('role', User::ROLE_ASM)->operational()->pluck('id');
+        foreach ($activeAsms as $id) {
+            $this->assertTrue(\App\Models\AsmAreaRotation::where('asm_id', $id)->running()->exists(), "ASM {$id} tanpa rotasi berjalan");
+        }
+        $this->assertTrue(\App\Models\AsmAreaRotation::running()->get()->groupBy('area_id')->contains(fn ($g) => $g->count() >= 2));
+        $this->assertGreaterThan(0, Area::where('is_active', true)->uncoveredToday()->count());
+        $this->assertTrue(\App\Models\AsmAreaRotation::whereRaw('LENGTH(notes) > 200')->exists());
+
+        // Satu ASM memegang dua area sekaligus (boleh).
+        $this->assertTrue(\App\Models\AsmAreaRotation::running()->get()->groupBy('asm_id')->contains(fn ($g) => $g->pluck('area_id')->unique()->count() >= 2));
+
+        // Tidak ada rotasi ASM sama + area sama yang beririsan (aturan 5b).
+        foreach (\App\Models\AsmAreaRotation::all() as $r) {
+            $this->assertFalse(\App\Models\AsmAreaRotation::query()
+                ->overlappingForAsm($r->asm_id, $r->area_id, $r->start_date->toDateString(), $r->end_date?->toDateString(), $r->id)->exists());
+        }
+
+        // Aman dijalankan ulang: tidak ada data ganda.
+        $this->seed(TrialSeeder::class);
+        $this->assertSame($count, \App\Models\AsmAreaRotation::withTrashed()->count());
+    }
+
+    public function test_trial_seeder_keeps_existing_running_rotation_of_other_asm(): void
+    {
+        $area = Area::factory()->create(['name' => 'Area Demo']);
+        $asm = User::factory()->asm()->create(['username' => 'asm1']);
+        $rotation = \App\Models\AsmAreaRotation::factory()->running()->create(['asm_id' => $asm->id, 'area_id' => $area->id]);
+
+        $this->seed(TrialSeeder::class);
+        $this->seed(TrialSeeder::class);
+
+        $this->assertSame([$rotation->id], \App\Models\AsmAreaRotation::where('asm_id', $asm->id)->pluck('id')->all());
+        $this->assertSame($area->id, $rotation->fresh()->area_id);
+    }
 }

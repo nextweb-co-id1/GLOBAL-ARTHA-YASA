@@ -6,9 +6,8 @@ use App\Models\AsmAreaRotation;
 
 /**
  * Ubah rotasi. Aturan mengikuti status rotasi:
- * - Terjadwal : semua field.
- * - Berjalan  : hanya tanggal selesai & catatan (field lain diabaikan).
- * - Selesai   : tidak divalidasi di sini; controller/service menolak perubahan.
+ * - Akan datang & selesai : semua field (tanggal & aturan bentrok ASM tetap berlaku).
+ * - Berjalan              : hanya tanggal selesai & catatan (field lain diabaikan).
  */
 class UpdateAsmRotationRequest extends AsmRotationFormRequest
 {
@@ -26,17 +25,13 @@ class UpdateAsmRotationRequest extends AsmRotationFormRequest
     {
         $rotation = $this->rotation();
 
-        if ($rotation?->isFinished()) {
-            return [];
-        }
-
         if ($rotation?->isRunning()) {
             return [
-                'end_date' => ['nullable', 'date', 'after_or_equal:'.$rotation->start_date->toDateString()],
+                'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.$rotation->start_date->toDateString()],
                 'notes' => ['nullable', 'string', 'max:500'],
             ];
         }
 
-        return $this->fullRules();
+        return $this->fullRules($rotation);
     }
 }
