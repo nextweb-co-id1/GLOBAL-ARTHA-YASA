@@ -287,4 +287,89 @@ class LiveLocationTest extends TestCase
         // Nilai tidak valid diabaikan.
         $this->assertCount(2, $this->rows(['role' => 'master', 'periode' => 'x', 'area' => 'abc']));
     }
+
+    // ---------------------------------------------------------------------
+    // Status Aktif / Tidak aktif & data sensitif
+    // ---------------------------------------------------------------------
+
+    public function test_status_is_active_within_five_minutes_and_inactive_after(): void
+    {
+        // Sekarang 14.00 WIB (setUp).
+        $fresh = User::factory()->create(['name' => 'A Fresh']);
+        $edge = User::factory()->create(['name' => 'B Edge']);
+        $stale = User::factory()->asm()->create(['name' => 'C Stale']);
+        $none = User::factory()->create(['name' => 'D None']);
+        $this->attendance($fresh, ['check_in_at' => $this->wib('13:58')]);
+        $this->attendance($edge, ['check_in_at' => $this->wib('13:55')]);
+        $this->attendance($stale, ['check_in_at' => $this->wib('13:20')]);
+
+        $rows = $this->rows();
+        $this->assertSame(['aktif', 2], [$this->rowFor($rows, $fresh)['status'], $this->rowFor($rows, $fresh)['minutes_ago']]);
+        $this->assertSame(['aktif', 5], [$this->rowFor($rows, $edge)['status'], $this->rowFor($rows, $edge)['minutes_ago']]);
+        $this->assertSame(['tidak_aktif', 40], [$this->rowFor($rows, $stale)['status'], $this->rowFor($rows, $stale)['minutes_ago']]);
+        $this->assertNull($this->rowFor($rows, $none)['status']);
+        $this->assertFalse($this->rowFor($rows, $none)['has_location']);
+
+        // Waktu berjalan: 1 detik melewati batas 5 menit -> tidak aktif.
+        Carbon::setTestNow(CarbonImmutable::parse('2026-11-28 14:00:01', self::TZ));
+        $rows = $this->rows();
+        $this->assertSame('tidak_aktif', $this->rowFor($rows, $edge)['status']);
+        $this->assertSame('aktif', $this->rowFor($rows, $fresh)['status']);
+
+        $this->actingAs($this->master)->getJson(route('master.tagging-map.live-data'))
+            ->assertJsonPath('meta.active', 1)
+            ->assertJsonPath('meta.active_minutes', 5);
+    }
+
+    public function test_points_before_period_start_are_not_shown(): void
+    {
+        // Batas tampil = awal periode: "Hari ini" mulai 00.00 WIB.
+        $user = User::factory()->create();
+        $this->attendance($user, ['check_in_at' => $this->wib('23:50', '2026-11-27')], '2026-11-27');
+
+        $row = $this->rowFor($this->rows(), $user);
+        $this->assertFalse($row['has_location']);
+        $this->assertNull($row['latitude']);
+        $this->assertTrue($this->rowFor($this->rows(['periode' => '7d']), $user)['has_location']);
+    }
+
+    public function test_live_json_has_no_sensitive_fields(): void
+    {
+        $user = User::factory()->asm()->create([
+            'name' => 'Asm Rahasia',
+            'nik' => '3516012345678901',
+            'phone' => '081299998888',
+            'email' => 'rahasia@example.com',
+            'bni_account_number' => '9876543210',
+            'account_holder_name' => 'Pemilik Rekening',
+        ]);
+        $this->attendance($user, ['check_in_at' => $this->wib('13:59')]);
+
+        $response = $this->actingAs($this->master)->getJson(route('master.tagging-map.live-data', ['area' => $this->area->id]))
+            ->assertOk();
+
+        $this->assertSame([
+            'id', 'name', 'role', 'role_label', 'area_id', 'area', 'has_location', 'latitude', 'longitude',
+            'source', 'source_label', 'recorded_at', 'time', 'date', 'is_today', 'minutes_ago', 'status',
+            'in_visit', 'visit',
+        ], array_keys($response->json('data.0')));
+
+        foreach (['3516012345678901', '081299998888', 'rahasia@example.com', '9876543210', 'Pemilik Rekening', 'username', 'password', 'nik'] as $secret) {
+            $this->assertStringNotContainsString($secret, $response->getContent());
+        }
+    }
+
+    public function test_live_page_uses_searchable_area_filter(): void
+    {
+        $html = $this->actingAs($this->master)
+            ->get(route('master.tagging-map.live', ['area' => $this->area->id]))
+            ->assertOk()
+            ->assertSee('data-filter-client', false)
+            ->assertSee('x-on:filter-bar:change="applyFilters($event.detail)"', false)
+            ->assertSee('aria-controls="live-filters"', false)
+            ->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/<input type="hidden"[^>]*name="area"[^>]*value="'.$this->area->id.'"[^>]*data-searchable-select/s', $html);
+    }
 }

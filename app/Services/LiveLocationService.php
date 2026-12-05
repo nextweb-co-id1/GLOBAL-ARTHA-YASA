@@ -18,6 +18,10 @@ use Illuminate\Support\Collection;
  * Tidak ada pelacakan GPS terus-menerus: "lokasi terakhir" = titik GPS terbaru yang dihasilkan
  * pengguna dalam periode, dari absen masuk/pagi, absen pulang/sore, check-in kunjungan outlet,
  * dan check-out kunjungan (bila ada koordinatnya). Hanya akun operasional (aktif + disetujui).
+ *
+ * Status: "aktif" bila titik terakhir <= ACTIVE_MINUTES menit lalu, selain itu "tidak_aktif".
+ * Titik sebelum awal periode (hari ini 00.00 WIB, atau 6 hari sebelumnya untuk "7 hari") tidak
+ * dipakai: pengguna itu masuk daftar "belum ada lokasi" dan tidak tampil di peta.
  */
 class LiveLocationService
 {
@@ -25,6 +29,13 @@ class LiveLocationService
 
     /** Role yang dipantau (pengguna lapangan). */
     public const ROLES = [User::ROLE_ASM, User::ROLE_SALES];
+
+    /** Batas status Aktif (menit sejak titik terakhir). */
+    public const ACTIVE_MINUTES = 5;
+
+    public const STATUS_ACTIVE = 'aktif';
+
+    public const STATUS_INACTIVE = 'tidak_aktif';
 
     public const PERIOD_TODAY = 'today';
 
@@ -199,6 +210,7 @@ class LiveLocationService
         $hasLocation = $point !== null && $point['lat'] !== null && $point['lng'] !== null;
         $area = ($hasLocation ? $point['area'] : null) ?? $u->area;
         $at = $hasLocation ? $point['at']->setTimezone(self::TIMEZONE) : null;
+        $secondsAgo = $at === null ? null : max(0, Carbon::now()->getTimestamp() - $at->getTimestamp());
 
         return [
             'id' => $u->id,
@@ -216,6 +228,9 @@ class LiveLocationService
             'time' => $at?->format('H.i'),
             'date' => $at?->toDateString(),
             'is_today' => $at !== null && $at->toDateString() === $todayDate,
+            'minutes_ago' => $secondsAgo === null ? null : intdiv($secondsAgo, 60),
+            'status' => $secondsAgo === null ? null
+                : ($secondsAgo <= self::ACTIVE_MINUTES * 60 ? self::STATUS_ACTIVE : self::STATUS_INACTIVE),
             'in_visit' => $running !== null,
             'visit' => $running === null ? null : [
                 'id' => $running->id,

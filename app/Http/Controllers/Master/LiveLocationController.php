@@ -25,10 +25,11 @@ class LiveLocationController extends Controller
     {
         return view('master.tagging-map.live', [
             'filters' => $this->filters($request),
-            'areaOptions' => Area::orderBy('name')->get(['id', 'name']),
+            'areaOptions' => TaggingMapController::areaOptions(),
             'roleOptions' => array_intersect_key(User::ROLES, array_flip(LiveLocationService::ROLES)),
             'periodOptions' => LiveLocationService::PERIODS,
             'refreshSeconds' => self::REFRESH_SECONDS,
+            'activeMinutes' => LiveLocationService::ACTIVE_MINUTES,
         ]);
     }
 
@@ -50,12 +51,14 @@ class LiveLocationController extends Controller
                 'total' => $rows->count(),
                 'located' => $rows->where('has_location', true)->count(),
                 'in_visit' => $rows->where('in_visit', true)->count(),
+                'active' => $rows->where('status', LiveLocationService::STATUS_ACTIVE)->count(),
+                'active_minutes' => LiveLocationService::ACTIVE_MINUTES,
             ],
         ]);
     }
 
     /**
-     * @return array{role: string, area: string, periode: string}
+     * @return array{q: string, role: string, area: string, periode: string}
      */
     private function filters(Request $request): array
     {
@@ -64,6 +67,7 @@ class LiveLocationController extends Controller
         $periode = (string) $request->query('periode', LiveLocationService::PERIOD_TODAY);
 
         return [
+            'q' => trim(mb_substr((string) $request->query('q', ''), 0, 100)),
             'role' => in_array($role, LiveLocationService::ROLES, true) ? $role : '',
             'area' => ctype_digit($area) ? $area : '',
             'periode' => array_key_exists($periode, LiveLocationService::PERIODS) ? $periode : LiveLocationService::PERIOD_TODAY,

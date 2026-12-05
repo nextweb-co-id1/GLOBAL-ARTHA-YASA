@@ -17,77 +17,64 @@
 <x-master-layout title="Tagging Map" :flash="false">
     {{-- Esc didengar di fase capture: setelah popup pernah dibuka, handler keyboard Leaflet
          menelan Esc di container peta (stopPropagation), jadi listener biasa tidak menerimanya. --}}
-    <div x-data="taggingMap(@js($config))" x-on:keydown.escape.window.capture="cancelTagging()">
+    <div x-data="taggingMap(@js($config))" x-on:keydown.escape.window.capture="cancelTagging()"
+         x-on:filter-bar:change="applyFilters($event.detail)">
         <x-page-header label="WILAYAH" title="Tagging Map" subtitle="Pantau dan tandai lokasi semua outlet.">
             @include('master.tagging-map._view-switch')
         </x-page-header>
 
         <x-page-overlap>
-            {{-- Tab mobile/tablet: Peta | Daftar --}}
-            <div class="mb-3 grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm lg:hidden dark:border-slate-800 dark:bg-slate-900"
-                 role="tablist" aria-label="Tampilan">
-                <button type="button" role="tab" id="tab-map" aria-controls="panel-map"
-                        x-bind:aria-selected="mobileTab === 'map'"
-                        x-on:click="mobileTab = 'map'"
-                        x-bind:class="mobileTab === 'map' ? 'bg-blue-800 text-white dark:bg-blue-600' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
-                        class="{{ $mobileTab }}">Peta</button>
-                <button type="button" role="tab" id="tab-list" aria-controls="panel-list"
-                        x-bind:aria-selected="mobileTab === 'list'"
-                        x-on:click="mobileTab = 'list'"
-                        x-bind:class="mobileTab === 'list' ? 'bg-blue-800 text-white dark:bg-blue-600' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
-                        class="{{ $mobileTab }}">Daftar</button>
-            </div>
+            {{-- Mobile/tablet: tab Peta | Daftar + tombol Filter --}}
+            @include('master.tagging-map._mobile-bar', ['mapPanel' => 'panel-map', 'listPanel' => 'panel-list', 'filterPanel' => 'map-filters'])
 
-            <section aria-label="Peta outlet" class="{{ $card }} overflow-hidden lg:flex lg:h-[calc(100vh-220px)] lg:min-h-[560px]">
+            <section aria-label="Peta outlet" x-fill-viewport class="{{ $card }} overflow-hidden lg:flex lg:h-[calc(100vh-220px)] lg:min-h-[560px]">
                 {{-- ========================================================
-                     Panel kiri: filter, ringkasan, daftar
+                     Panel kiri: filter, ringkasan, daftar.
+                     Mobile: filter tampil lewat tombol "Filter" (di atas peta / daftar).
                 ======================================================== --}}
                 <div id="panel-list" role="region" aria-label="Daftar outlet"
-                     x-bind:class="mobileTab === 'list' ? 'flex' : 'hidden lg:flex'"
+                     x-bind:class="mobileTab === 'list' || showFilters ? 'flex' : 'hidden lg:flex'"
                      class="min-h-0 flex-col lg:w-[340px] lg:shrink-0 lg:border-r lg:border-slate-200 dark:lg:border-slate-800">
-                    {{-- Filter otomatis (tanpa tombol) --}}
-                    <div class="space-y-3 border-b border-slate-200 p-4 dark:border-slate-800" role="search" aria-label="Filter outlet">
-                        <div>
-                            <x-input-label for="map-q" value="Cari" />
-                            <x-text-input id="map-q" type="search" class="mt-1.5 block h-11 w-full" autocomplete="off"
-                                          placeholder="Nama, kode, atau alamat" x-model.debounce.300ms="filters.q" />
-                        </div>
-                        <div>
-                            <x-input-label for="map-area" value="Area" />
-                            <x-select-input id="map-area" class="mt-1.5 block h-11 w-full" x-model="filters.area">
-                                <option value="">Semua</option>
-                                @foreach ($areaOptions as $areaOpt)
-                                    <option value="{{ $areaOpt->id }}">{{ $areaOpt->name }}</option>
-                                @endforeach
-                            </x-select-input>
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
+                    {{-- Filter otomatis: pola <x-filter-bar> yang sama dengan /master/outlets, tetapi
+                         mode client (data peta dimuat lewat fetch, filter disimpan ke URL oleh JS). --}}
+                    <div id="map-filters" x-bind:class="showFilters ? 'block' : 'hidden lg:block'"
+                         class="border-b border-slate-200 p-4 dark:border-slate-800">
+                        <x-filter-bar client :action="route('master.tagging-map.index')" label="Filter outlet" grid="grid-cols-2">
+                            <x-filter-search id="map-q" class="col-span-2" name="q" :value="$filters['q']"
+                                             placeholder="Nama, kode, atau alamat" />
+                            <div class="col-span-2 min-w-0">
+                                <x-input-label for="map-area" value="Area" />
+                                <x-searchable-select id="map-area" name="area" :options="$areaOptions"
+                                                     :selected="$filters['area']" placeholder="Semua area"
+                                                     empty-text="Tidak ada area" class="mt-1.5" />
+                            </div>
                             <div class="min-w-0">
                                 <x-input-label for="map-status" value="Status order" />
-                                <x-select-input id="map-status" class="mt-1.5 block h-11 w-full" x-model="filters.status">
+                                <x-select-input id="map-status" name="status" class="mt-1.5 block h-11 w-full">
                                     <option value="">Semua</option>
                                     @foreach (OutletOrderStatus::cases() as $st)
-                                        <option value="{{ $st->value }}">{{ $st->label() }}</option>
+                                        <option value="{{ $st->value }}" @selected($filters['status'] === $st->value)>{{ $st->label() }}</option>
                                     @endforeach
-                                    <option value="ec">EC (NOO + ROO)</option>
+                                    <option value="ec" @selected($filters['status'] === 'ec')>EC (NOO + ROO)</option>
                                 </x-select-input>
                             </div>
                             <div class="min-w-0">
                                 <x-input-label for="map-aktif" value="Aktif" />
-                                <x-select-input id="map-aktif" class="mt-1.5 block h-11 w-full" x-model="filters.aktif">
+                                <x-select-input id="map-aktif" name="aktif" class="mt-1.5 block h-11 w-full">
                                     <option value="">Semua</option>
-                                    <option value="aktif">Aktif</option>
-                                    <option value="nonaktif">Nonaktif</option>
+                                    <option value="aktif" @selected($filters['aktif'] === 'aktif')>Aktif</option>
+                                    <option value="nonaktif" @selected($filters['aktif'] === 'nonaktif')>Nonaktif</option>
                                 </x-select-input>
                             </div>
-                        </div>
+                        </x-filter-bar>
                     </div>
 
+                    <div x-bind:class="mobileTab === 'list' ? 'flex' : 'hidden lg:flex'" class="min-h-0 flex-1 flex-col">
                     {{-- Ringkasan & tab daftar --}}
                     <div class="border-b border-slate-200 px-4 pt-3 dark:border-slate-800">
                         <p class="text-sm text-slate-600 dark:text-slate-400" aria-live="polite">
                             <span x-show="loading">Memuat data outlet...</span>
-                            <span x-show="! loading" x-text="`${number(mapped.length)} outlet di peta · ${number(unmapped.length)} belum ditandai`"></span>
+                            <span x-show="! loading" x-text="`${number(mapped.length)} outlet di peta · ${number(unmapped.length)} outlet belum punya titik lokasi`"></span>
                         </p>
                         <div class="mt-2 flex gap-5" role="tablist" aria-label="Daftar outlet">
                             <button type="button" role="tab" x-bind:aria-selected="listTab === 'mapped'" x-on:click="listTab = 'mapped'"
@@ -142,6 +129,7 @@
                         <p x-show="listTab === 'unmapped' && ! loading && ! loadError && unmapped.length === 0"
                            class="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">Semua outlet sudah ditandai.</p>
                     </div>
+                    </div>
                 </div>
 
                 {{-- ========================================================
@@ -180,6 +168,13 @@
                             Memuat peta...
                         </div>
                         <div x-cloak x-show="loadError" class="absolute inset-0 z-[1000] flex items-center justify-center bg-slate-50 px-6 text-center text-sm text-red-700 dark:bg-slate-900 dark:text-red-400" x-text="loadError"></div>
+
+                        {{-- Tidak ada marker: area tanpa outlet / outlet belum bertitik (peta tetap tampil). --}}
+                        <div x-cloak x-show="ready && emptyMessage" role="status"
+                             class="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center px-16">
+                            <p class="rounded-md border border-slate-200 bg-white/95 px-3 py-2 text-center text-sm font-medium text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-900/95 dark:text-slate-200"
+                               x-text="emptyMessage"></p>
+                        </div>
 
                         {{-- Kontrol kanan atas --}}
                         <div class="absolute right-3 top-3 z-[1000] flex flex-col gap-2">

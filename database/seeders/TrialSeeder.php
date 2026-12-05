@@ -3,7 +3,10 @@
 namespace Database\Seeders;
 
 use App\Models\Area;
+use App\Models\Attendance;
+use App\Models\Outlet;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Faker\Factory as Faker;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -29,6 +32,7 @@ class TrialSeeder extends Seeder
         // Area HARUS dibuat paling awal karena diperlukan oleh Users
         $this->seedMasterAreas();
         $this->seedMasterUsers();
+        $this->seedMasterLiveLocations();
         $this->seedMasterOutlets();
 
         $this->command->newLine();
@@ -54,9 +58,6 @@ class TrialSeeder extends Seeder
         $mojKota = $areas->firstWhere('name', 'Mojokerto Kota');
         $mojKab = $areas->firstWhere('name', 'Mojokerto Kabupaten');
         $jombang = $areas->firstWhere('name', 'Jombang');
-
-        $faker = Faker::create('id_ID');
-        $faker->seed(54321);
 
         $outlets = [];
         $outletData = [
@@ -136,11 +137,10 @@ class TrialSeeder extends Seeder
                 continue; // Skip jika area tidak ditemukan
             }
 
-            // Buat kode unik berdasarkan nama
-            $code = 'OUT-' . substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($data['name'])), 0, 4) . $faker->unique()->numerify('##');
-
+            // Kunci nama + area (bukan kode): kode OUT-0001 selalu dibuat otomatis oleh model saat
+            // creating, jadi kunci kode tidak pernah cocok dan setiap run menambah outlet ganda.
             $outlet = \App\Models\Outlet::updateOrCreate(
-                ['code' => $code],
+                ['name' => $data['name'], 'area_id' => $data['area']->id],
                 [
                     'name' => $data['name'],
                     'owner_name' => $data['owner'],
@@ -317,6 +317,125 @@ class TrialSeeder extends Seeder
 
         // 5. Cetak tabel ringkasan
         $this->printSummaryTable($users);
+    }
+
+    /** Penanda baris absen buatan seeder ini (hanya baris ini yang dibuat/diubah/dihapus saat diulang). */
+    public const LIVE_MARKER = '[trial] lokasi live';
+
+    /**
+     * Seed lokasi terakhir untuk halaman Sharelive Pengguna (/master/tagging-map/live).
+     *
+     * Tidak ada tabel lokasi live: lokasi terakhir = titik GPS terbaru dari absen / kunjungan
+     * (LiveLocationService). Seeder ini membuat absen masuk HARI INI (WIB) untuk ASM & Sales
+     * operasional, di sekitar area masing-masing (rata-rata titik outlet area), bergiliran:
+     *   - Aktif       : check-in 1–4 menit lalu
+     *   - Tidak aktif : check-in 15–60 menit lalu
+     *   - Tanpa lokasi: tidak dibuat (baris buatan seeder sebelumnya dihapus)
+     * Aman dijalankan ulang: hanya baris bertanda LIVE_MARKER yang dibuat/diubah/dihapus; absen
+     * asli pengguna (tanpa penanda) tidak disentuh (pengguna itu dilewati).
+     */
+    private function seedMasterLiveLocations(): void
+    {
+        $this->command->info('📡 Seeding lokasi terakhir untuk Sharelive Pengguna...');
+
+        $users = User::query()
+            ->operational()
+            ->whereIn('role', [User::ROLE_ASM, User::ROLE_SALES])
+            ->orderBy('role')
+            ->orderBy('id')
+            ->get(['id', 'name', 'role', 'area_id']);
+
+        if ($users->isEmpty()) {
+            $this->command->warn('⚠️  Tidak ada ASM/Sales operasional, skip lokasi live');
+
+            return;
+        }
+
+        // Pusat area = rata-rata titik outlet area itu; belum ada outlet bertitik (outlet di-seed
+        // sesudah ini) -> koordinat kota area di bawah; tidak dikenal -> Mojokerto.
+        $outletCenters = Outlet::query()
+            ->whereNotNull('latitude')->whereNotNull('longitude')
+            ->selectRaw('area_id, AVG(latitude) AS lat, AVG(longitude) AS lng')
+            ->groupBy('area_id')
+            ->get()
+            ->keyBy('area_id');
+        $cityCenters = [
+            'Surabaya Pusat' => [-7.2575, 112.7521], 'Surabaya Timur' => [-7.3166, 112.7820],
+            'Surabaya Barat' => [-7.2650, 112.6400], 'Sidoarjo' => [-7.4478, 112.7183],
+            'Gresik' => [-7.1566, 112.6555], 'Mojokerto Kota' => [-7.4722, 112.4338],
+            'Mojokerto Kabupaten' => [-7.5469, 112.4880], 'Jombang' => [-7.5460, 112.2330],
+            'Malang Kota' => [-7.9666, 112.6326], 'Malang Kabupaten' => [-7.8800, 112.6400],
+            'Pasuruan' => [-7.6453, 112.9075], 'Lamongan' => [-7.1167, 112.4167],
+            'Bangkalan' => [-7.0455, 112.7351],
+        ];
+        $areaNames = Area::pluck('name', 'id');
+        $centerOf = function (?int $areaId) use ($outletCenters, $cityCenters, $areaNames): array {
+            $c = $areaId !== null ? $outletCenters->get($areaId) : null;
+            if ($c) {
+                return [(float) $c->lat, (float) $c->lng];
+            }
+
+            return $cityCenters[$areaNames->get($areaId)] ?? [-7.4722, 112.4338];
+        };
+
+        $faker = Faker::create('id_ID');
+        $faker->seed(777);
+        $now = CarbonImmutable::now('Asia/Jakarta');
+        $counts = ['Aktif' => 0, 'Tidak aktif' => 0, 'Tanpa lokasi' => 0, 'Dilewati (punya absen asli)' => 0];
+
+        foreach ($users->values() as $i => $user) {
+            $kind = ['aktif', 'tidak_aktif', 'tanpa_lokasi'][$i % 3];
+            $minutes = $kind === 'aktif' ? $faker->numberBetween(1, 4) : $faker->numberBetween(15, 60);
+            $jitterLat = $faker->randomFloat(5, -0.012, 0.012);
+            $jitterLng = $faker->randomFloat(5, -0.012, 0.012);
+
+            // Baris buatan seeder sebelumnya (hari ini, atau kemarin bila dijalankan dekat tengah malam).
+            $seeded = fn () => Attendance::query()
+                ->where('user_id', $user->id)
+                ->where('notes', self::LIVE_MARKER)
+                ->whereIn('date', [$now->toDateString(), $now->subDay()->toDateString()]);
+
+            if ($kind === 'tanpa_lokasi') {
+                $seeded()->delete();
+                $counts['Tanpa lokasi']++;
+
+                continue;
+            }
+
+            $at = $now->subMinutes($minutes);
+            $date = $at->toDateString();
+            $existing = Attendance::where('user_id', $user->id)->where('date', $date)->first();
+
+            if ($existing && $existing->notes !== self::LIVE_MARKER) {
+                $counts['Dilewati (punya absen asli)']++;
+
+                continue;
+            }
+
+            [$centerLat, $centerLng] = $centerOf($user->area_id);
+            $lat = round($centerLat + $jitterLat, 7);
+            $lng = round($centerLng + $jitterLng, 7);
+
+            $seeded()->where('date', '!=', $date)->delete();
+            Attendance::updateOrCreate(
+                ['user_id' => $user->id, 'date' => $date],
+                [
+                    'area_id' => $user->area_id,
+                    'check_in_at' => $at->utc(),
+                    'check_in_latitude' => $lat,
+                    'check_in_longitude' => $lng,
+                    'check_in_status' => 'tepat_waktu',
+                    'late_minutes' => null,
+                    'check_out_at' => null,
+                    'check_out_latitude' => null,
+                    'check_out_longitude' => null,
+                    'notes' => self::LIVE_MARKER,
+                ],
+            );
+            $counts[$kind === 'aktif' ? 'Aktif' : 'Tidak aktif']++;
+        }
+
+        $this->command->table(['Status', 'Jumlah'], collect($counts)->map(fn ($c, $k) => [$k, $c])->values()->all());
     }
 
     /**

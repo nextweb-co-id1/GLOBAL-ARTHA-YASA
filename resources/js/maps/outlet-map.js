@@ -4,7 +4,11 @@
  * Objek Leaflet (map, cluster, marker) sengaja disimpan di closure, BUKAN di state Alpine:
  * proxy reaktif Alpine merusak objek Leaflet. State Alpine hanya berisi data biasa.
  *
- * config: { endpoint, locationUrl ('.../outlets/__ID__/location'), filters: {area, status, aktif} }
+ * config: { endpoint, locationUrl ('.../outlets/__ID__/location'), filters: {q, area, status, aktif} }
+ *
+ * Filter: lewat x-model (ASM/Sales) atau <x-filter-bar client> (master) yang memicu event
+ * 'filter-bar:change' -> applyFilters(). Keduanya mengubah this.filters; watcher memuat ulang data,
+ * menyimpan filter ke URL, lalu menyesuaikan zoom ke semua marker (fitBounds).
  *
  * Mode PENGAJUAN (Tagging Map ASM): config.requestUrl ('.../outlets/__ID__/location-request').
  * Titik tidak disimpan langsung tetapi diajukan ke Approval master (POST + alasan opsional);
@@ -43,6 +47,7 @@ export default (config) => {
         ready: false,
         listTab: 'mapped', // 'mapped' | 'unmapped'
         mobileTab: 'map', // 'map' | 'list' (di bawah lg)
+        showFilters: false, // panel filter di bawah lg (tombol "Filter")
         tagging: null, // { id, name, mode: 'new'|'move', lat, lng, saving, error }
         locating: false,
         toast: { show: false, text: '', type: 'success' },
@@ -59,6 +64,17 @@ export default (config) => {
                 .some((v) => String(v ?? '').toLowerCase().includes(q)));
         },
         get mapped() { return this.filtered.filter(hasLocation); },
+        /** Jumlah filter yang tidak bernilai bawaan (badge tombol "Filter" di mobile). */
+        get activeFilterCount() {
+            const f = this.filters;
+            return [f.q.trim() !== '', f.area !== '', f.status !== '', f.aktif !== 'aktif'].filter(Boolean).length;
+        },
+        /** Pesan di atas peta bila tidak ada marker (area tanpa outlet / outlet belum bertitik). */
+        get emptyMessage() {
+            if (this.loading || this.loadError || this.mapped.length > 0) return '';
+            if (this.filtered.length === 0) return 'Tidak ada outlet untuk filter ini.';
+            return `${this.number(this.unmapped.length)} outlet belum punya titik lokasi.`;
+        },
         get unmapped() { return this.filtered.filter((o) => !hasLocation(o)); },
         get legend() {
             const counts = { belum_order: 0, noo: 0, roo: 0 };
@@ -83,7 +99,7 @@ export default (config) => {
             this.$watch('filters.area', () => this.reload());
             this.$watch('filters.status', () => this.reload());
             this.$watch('filters.aktif', () => this.reload());
-            this.$watch('filters.q', () => this.renderMarkers());
+            this.$watch('filters.q', () => { this.syncUrl(); this.renderMarkers({ fit: true }); });
             // Ganti tab mobile ke peta: ukuran container berubah dari 0 -> tampil.
             this.$watch('mobileTab', (tab) => { if (tab === 'map') this.$nextTick(() => map?.invalidateSize()); });
 
@@ -127,6 +143,14 @@ export default (config) => {
         // ------------------------------------------------------------------
         // Data
         // ------------------------------------------------------------------
+        /** Dari <x-filter-bar client> (event 'filter-bar:change'); watcher yang memuat ulang. */
+        applyFilters(detail = {}) {
+            for (const key of ['q', 'area', 'status', 'aktif']) {
+                if (key in detail) this.filters[key] = String(detail[key] ?? '');
+            }
+        },
+
+        /** @returns {Promise<boolean>} false bila respons sudah digantikan permintaan yang lebih baru. */
         async fetchOutlets() {
             const seq = ++fetchSeq;
             this.loading = true;
@@ -138,25 +162,29 @@ export default (config) => {
                 const res = await fetch(`${config.endpoint}?${params}`, { headers: { Accept: 'application/json' } });
                 if (!res.ok) throw new Error(res.status);
                 const json = await res.json();
-                if (seq !== fetchSeq) return; // respons lama, abaikan
-                this.outlets = json.data ?? [];
+                if (seq !== fetchSeq) return false; // respons lama, abaikan
+                this.outlets = Array.isArray(json.data) ? json.data : [];
             } catch (e) {
                 if (seq === fetchSeq) this.loadError = 'Data outlet gagal dimuat. Coba lagi.';
             } finally {
                 if (seq === fetchSeq) this.loading = false;
             }
+
+            return seq === fetchSeq;
         },
 
         async reload() {
             this.cancelTagging();
             this.syncUrl();
-            await this.fetchOutlets();
-            this.renderMarkers({ fit: true });
+            // Hanya permintaan terakhir yang menggambar marker & mengatur zoom.
+            if (await this.fetchOutlets()) this.renderMarkers({ fit: true });
         },
 
         /** Filter tersimpan di URL (bisa di-bookmark), tanpa memuat ulang halaman. */
         syncUrl() {
-            const params = new URLSearchParams();
+            const params = new URLSearchParams(location.search);
+            for (const key of ['q', 'area', 'status', 'aktif']) params.delete(key);
+            if (this.filters.q.trim()) params.set('q', this.filters.q.trim());
             if (this.filters.area) params.set('area', this.filters.area);
             if (this.filters.status) params.set('status', this.filters.status);
             if (this.filters.aktif !== 'aktif') params.set('aktif', this.filters.aktif || 'semua');
@@ -181,6 +209,7 @@ export default (config) => {
 
             const layers = [];
             for (const o of this.mapped) {
+                if (!Number.isFinite(o.latitude) || !Number.isFinite(o.longitude)) continue;
                 // Outlet yang sedang dipindahkan diwakili marker sementara (bisa digeser).
                 if (this.tagging?.mode === 'move' && this.tagging.id === o.id) continue;
                 const m = L.marker([o.latitude, o.longitude], {
@@ -198,6 +227,9 @@ export default (config) => {
 
             if (fit) this.fitAll();
         },
+
+        /** Jumlah marker outlet di layer (untuk uji / debug: harus sama dengan jumlah outlet bertitik). */
+        markerCount() { return cluster ? cluster.getLayers().length : 0; },
 
         /** Mode pengajuan: lingkaran putus-putus amber di titik yang diajukan + garis ke titik lama. */
         renderPending() {

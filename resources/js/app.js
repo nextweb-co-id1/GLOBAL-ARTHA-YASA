@@ -8,7 +8,7 @@ import { registerMenuCounts } from './menu-counts';
 import { registerVisits } from './visits';
 import { registerOrders } from './orders';
 import { registerConsignments } from './consignments';
-import { registerFitAboveNav } from './fit-above-nav';
+import { registerFitAboveNav, registerFillViewport } from './fit-above-nav';
 import { registerNumberInputs } from './number-input';
 import { registerPhotoStamp } from './photo-stamp';
 
@@ -25,6 +25,7 @@ registerVisits(Alpine);
 registerOrders(Alpine);
 registerConsignments(Alpine);
 registerFitAboveNav(Alpine);
+registerFillViewport(Alpine);
 registerNumberInputs(Alpine);
 
 Alpine.start();

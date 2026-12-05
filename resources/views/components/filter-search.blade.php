@@ -8,6 +8,8 @@
     - Teks yang masih diketik saat halaman sedang dimuat ulang tidak hilang: disimpan sebentar
       di sessionStorage (maks. 10 detik), dipulihkan, lalu dicari lagi.
 
+    Di <x-filter-bar client>: tanpa sessionStorage; mencari 500 ms setelah berhenti mengetik / Enter.
+
     Props: name (default "q"), value, label (default "Cari"), placeholder, id.
 --}}
 @props([
@@ -27,7 +29,7 @@
          initial: @js((string) $value),
          key: 'filter-search:' + location.pathname + ':' + @js($name),
          remember() {
-             if (! this.$refs.input) return;
+             if (! this.$refs.input || this.$el.closest('form')?.hasAttribute('data-filter-client')) return;
              try { sessionStorage.setItem(this.key, JSON.stringify({ v: this.$refs.input.value, t: Date.now(), focus: true })); } catch (e) {}
          },
          init() {
@@ -52,6 +54,13 @@
          },
          search() {
              if (! this.$refs.input) return;
+             {{-- <x-filter-bar client>: tidak ada muat ulang halaman, jadi tak perlu sessionStorage. --}}
+             if (this.$el.closest('form')?.hasAttribute('data-filter-client')) {
+                 if (this.$refs.input.value === this.initial) return;
+                 this.initial = this.$refs.input.value;
+                 this.submit();
+                 return;
+             }
              if (this.$refs.input.value === this.initial) {
                  try { sessionStorage.removeItem(this.key); } catch (e) {}
                  return;

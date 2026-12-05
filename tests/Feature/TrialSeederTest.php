@@ -203,4 +203,35 @@ class TrialSeederTest extends TestCase
 
         $this->assertGreaterThan($perPage, $totalUsers, 'Harus ada lebih dari 1 halaman untuk pagination');
     }
+
+    public function test_trial_seeder_seeds_live_locations_and_is_rerunnable(): void
+    {
+        $this->seed(TrialSeeder::class);
+
+        $marker = TrialSeeder::LIVE_MARKER;
+        $count = \App\Models\Attendance::where('notes', $marker)->count();
+        $this->assertGreaterThan(0, $count);
+
+        $rows = collect($this->actingAs($this->master)
+            ->getJson(route('master.tagging-map.live-data'))->assertOk()->json('data'));
+
+        $this->assertTrue($rows->contains('status', 'aktif'), 'Ada pengguna Aktif (<= 5 menit)');
+        $this->assertTrue($rows->contains('status', 'tidak_aktif'), 'Ada pengguna Tidak aktif');
+        $this->assertTrue($rows->contains('has_location', false), 'Ada pengguna tanpa lokasi');
+        $this->assertTrue($rows->where('status', 'tidak_aktif')->every(fn ($r) => $r['minutes_ago'] >= 15 && $r['minutes_ago'] <= 60));
+
+        // Aman dijalankan ulang: tidak ada baris ganda.
+        $this->seed(TrialSeeder::class);
+        $this->assertSame($count, \App\Models\Attendance::where('notes', $marker)->count());
+    }
+
+    public function test_trial_seeder_does_not_duplicate_outlets_when_run_twice(): void
+    {
+        $this->seed(TrialSeeder::class);
+        $first = \App\Models\Outlet::count();
+        $this->assertGreaterThan(0, $first);
+
+        $this->seed(TrialSeeder::class);
+        $this->assertSame($first, \App\Models\Outlet::count());
+    }
 }

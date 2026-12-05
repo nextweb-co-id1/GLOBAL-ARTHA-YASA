@@ -11,73 +11,59 @@
     $config = [
         'endpoint' => route('master.tagging-map.live-data'),
         'refreshSeconds' => $refreshSeconds,
+        'activeMinutes' => $activeMinutes,
         'filters' => $filters,
     ];
 @endphp
 
 <x-master-layout title="Sharelive Pengguna" :flash="false">
-    <div x-data="liveLocationMap(@js($config))">
+    <div x-data="liveLocationMap(@js($config))" x-on:filter-bar:change="applyFilters($event.detail)">
         <x-page-header label="WILAYAH" title="Tagging Map" subtitle="Sharelive semua pengguna aktif: lokasi terakhir ASM & Sales dari absen dan check-in kunjungan.">
             @include('master.tagging-map._view-switch')
         </x-page-header>
 
         <x-page-overlap>
-            {{-- Tab mobile/tablet: Peta | Daftar --}}
-            <div class="mb-3 grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm lg:hidden dark:border-slate-800 dark:bg-slate-900"
-                 role="tablist" aria-label="Tampilan">
-                <button type="button" role="tab" aria-controls="live-panel-map"
-                        x-bind:aria-selected="mobileTab === 'map'"
-                        x-on:click="mobileTab = 'map'"
-                        x-bind:class="mobileTab === 'map' ? 'bg-blue-800 text-white dark:bg-blue-600' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
-                        class="{{ $mobileTab }}">Peta</button>
-                <button type="button" role="tab" aria-controls="live-panel-list"
-                        x-bind:aria-selected="mobileTab === 'list'"
-                        x-on:click="mobileTab = 'list'"
-                        x-bind:class="mobileTab === 'list' ? 'bg-blue-800 text-white dark:bg-blue-600' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
-                        class="{{ $mobileTab }}">Daftar</button>
-            </div>
+            {{-- Mobile/tablet: tab Peta | Daftar + tombol Filter --}}
+            @include('master.tagging-map._mobile-bar', ['mapPanel' => 'live-panel-map', 'listPanel' => 'live-panel-list', 'filterPanel' => 'live-filters'])
 
-            <section aria-label="Peta lokasi pengguna" class="{{ $card }} overflow-hidden lg:flex lg:h-[calc(100vh-220px)] lg:min-h-[560px]">
-                {{-- Panel kiri: filter, ringkasan, daftar --}}
+            <section aria-label="Peta lokasi pengguna" x-fill-viewport class="{{ $card }} overflow-hidden lg:flex lg:h-[calc(100vh-220px)] lg:min-h-[560px]">
+                {{-- Panel kiri: filter, ringkasan, daftar. Mobile: filter lewat tombol "Filter". --}}
                 <div id="live-panel-list" role="region" aria-label="Daftar pengguna"
-                     x-bind:class="mobileTab === 'list' ? 'flex' : 'hidden lg:flex'"
+                     x-bind:class="mobileTab === 'list' || showFilters ? 'flex' : 'hidden lg:flex'"
                      class="min-h-0 flex-col lg:w-[340px] lg:shrink-0 lg:border-r lg:border-slate-200 dark:lg:border-slate-800">
-                    <div class="space-y-3 border-b border-slate-200 p-4 dark:border-slate-800" role="search" aria-label="Filter pengguna">
-                        <div>
-                            <x-input-label for="live-q" value="Cari" />
-                            <x-text-input id="live-q" type="search" class="mt-1.5 block h-11 w-full" autocomplete="off"
-                                          placeholder="Nama, area, atau outlet" x-model.debounce.300ms="filters.q" />
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
+                    {{-- Pola <x-filter-bar> /master/outlets, mode client (data lewat fetch + polling). --}}
+                    <div id="live-filters" x-bind:class="showFilters ? 'block' : 'hidden lg:block'"
+                         class="border-b border-slate-200 p-4 dark:border-slate-800">
+                        <x-filter-bar client :action="route('master.tagging-map.live')" label="Filter pengguna" grid="grid-cols-2">
+                            <x-filter-search id="live-q" class="col-span-2" name="q" :value="$filters['q']"
+                                             placeholder="Nama, area, atau outlet" />
+                            <div class="col-span-2 min-w-0">
+                                <x-input-label for="live-area" value="Area" />
+                                <x-searchable-select id="live-area" name="area" :options="$areaOptions"
+                                                     :selected="$filters['area']" placeholder="Semua area"
+                                                     empty-text="Tidak ada area" class="mt-1.5" />
+                            </div>
                             <div class="min-w-0">
                                 <x-input-label for="live-role" value="Role" />
-                                <x-select-input id="live-role" class="mt-1.5 block h-11 w-full" x-model="filters.role">
+                                <x-select-input id="live-role" name="role" class="mt-1.5 block h-11 w-full">
                                     <option value="">Semua</option>
                                     @foreach ($roleOptions as $value => $label)
-                                        <option value="{{ $value }}">{{ $label }}</option>
+                                        <option value="{{ $value }}" @selected($filters['role'] === $value)>{{ $label }}</option>
                                     @endforeach
                                 </x-select-input>
                             </div>
                             <div class="min-w-0">
                                 <x-input-label for="live-periode" value="Periode" />
-                                <x-select-input id="live-periode" class="mt-1.5 block h-11 w-full" x-model="filters.periode">
+                                <x-select-input id="live-periode" name="periode" class="mt-1.5 block h-11 w-full">
                                     @foreach ($periodOptions as $value => $label)
-                                        <option value="{{ $value }}">{{ $label }}</option>
+                                        <option value="{{ $value }}" @selected($filters['periode'] === $value)>{{ $label }}</option>
                                     @endforeach
                                 </x-select-input>
                             </div>
-                        </div>
-                        <div>
-                            <x-input-label for="live-area" value="Area" />
-                            <x-select-input id="live-area" class="mt-1.5 block h-11 w-full" x-model="filters.area">
-                                <option value="">Semua</option>
-                                @foreach ($areaOptions as $areaOpt)
-                                    <option value="{{ $areaOpt->id }}">{{ $areaOpt->name }}</option>
-                                @endforeach
-                            </x-select-input>
-                        </div>
+                        </x-filter-bar>
                     </div>
 
+                    <div x-bind:class="mobileTab === 'list' ? 'flex' : 'hidden lg:flex'" class="min-h-0 flex-1 flex-col">
                     <div class="border-b border-slate-200 px-4 pt-3 dark:border-slate-800">
                         <p class="text-sm text-slate-600 dark:text-slate-400" aria-live="polite">
                             <span x-show="loading">Memuat lokasi pengguna...</span>
@@ -85,7 +71,8 @@
                         </p>
                         <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400" x-show="lastUpdated">
                             <span x-text="`Diperbarui ${lastUpdated} WIB`"></span>
-                            <span>· otomatis tiap {{ $refreshSeconds }} detik</span>
+                            <span x-show="polling">· otomatis tiap {{ $refreshSeconds }} detik</span>
+                            <span x-show="! polling">· pembaruan otomatis dijeda</span>
                             <span x-show="refreshing">· memperbarui...</span>
                         </p>
                         <div class="mt-2 flex gap-5" role="tablist" aria-label="Daftar pengguna">
@@ -108,12 +95,14 @@
                                             class="block w-full px-4 py-3 text-left hover:bg-slate-50 focus:outline-none focus-visible:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700 dark:hover:bg-slate-800/60 dark:focus-visible:bg-slate-800/60 dark:focus-visible:ring-blue-500">
                                         <span class="flex items-baseline justify-between gap-3">
                                             <span class="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100" x-text="u.name"></span>
-                                            <span class="shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400" x-text="whenLabel(u)"></span>
+                                            <span class="shrink-0 text-xs font-bold" x-bind:class="statusClass(u)" x-text="statusLabel(u)"></span>
                                         </span>
                                         <span class="block text-xs">
                                             <span class="font-bold" x-bind:class="roleClass(u)" x-text="u.role_label"></span>
                                             <span class="text-slate-500 dark:text-slate-400" x-show="u.area" x-text="`· ${u.area}`"></span>
                                         </span>
+                                        <span class="block text-xs tabular-nums text-slate-500 dark:text-slate-400"
+                                              x-text="`${agoLabel(u)} · ${whenLabel(u)}`" x-bind:title="u.recorded_at"></span>
                                         <span class="mt-0.5 block break-words text-xs text-slate-600 dark:text-slate-300" x-text="u.source_label"></span>
                                         <span x-show="u.in_visit" class="mt-0.5 block text-xs font-semibold text-blue-700 dark:text-blue-400"
                                               x-text="u.visit ? `Sedang kunjungan: ${u.visit.outlet ?? '-'} (sejak ${u.visit.since})` : 'Sedang kunjungan'"></span>
@@ -139,6 +128,7 @@
                         <p x-show="listTab === 'unlocated' && ! loading && ! loadError && unlocated.length === 0"
                            class="px-4 py-6 text-sm text-slate-500 dark:text-slate-400">Semua pengguna sudah punya lokasi.</p>
                     </div>
+                    </div>
                 </div>
 
                 {{-- Peta --}}
@@ -154,6 +144,12 @@
                             Memuat peta...
                         </div>
                         <div x-cloak x-show="loadError" class="absolute inset-0 z-[1000] flex items-center justify-center bg-slate-50 px-6 text-center text-sm text-red-700 dark:bg-slate-900 dark:text-red-400" x-text="loadError"></div>
+
+                        <div x-cloak x-show="ready && emptyMessage" role="status"
+                             class="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center px-16">
+                            <p class="rounded-md border border-slate-200 bg-white/95 px-3 py-2 text-center text-sm font-medium text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-900/95 dark:text-slate-200"
+                               x-text="emptyMessage"></p>
+                        </div>
 
                         <div class="absolute right-3 top-3 z-[1000] flex flex-col gap-2">
                             <button type="button" class="{{ $mapButton }}" aria-label="Perbarui sekarang" title="Perbarui sekarang"

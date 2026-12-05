@@ -24,9 +24,22 @@ class TaggingMapController extends Controller
     public function index(Request $request): View
     {
         return view('master.tagging-map.index', [
-            'filters'     => $this->filters($request, defaultAktif: 'aktif'),
-            'areaOptions' => Area::orderBy('name')->get(['id', 'name']),
+            'filters'     => $this->filters($request, defaultAktif: 'aktif')
+                + ['q' => trim(mb_substr((string) $request->query('q', ''), 0, 100))],
+            'areaOptions' => self::areaOptions(),
         ]);
+    }
+
+    /**
+     * Opsi <x-searchable-select> filter Area: "Semua area" lalu semua area urut nama.
+     *
+     * @return array<string, string>
+     */
+    public static function areaOptions(): array
+    {
+        return ['' => 'Semua area'] + Area::orderBy('name')->pluck('name', 'id')
+            ->mapWithKeys(fn (string $name, int $id) => [(string) $id => $name])
+            ->all();
     }
 
     /**
@@ -49,8 +62,15 @@ class TaggingMapController extends Controller
             ->orderBy('id')
             ->get();
 
+        $located = $outlets->filter(fn (Outlet $o) => $o->latitude !== null && $o->longitude !== null)->count();
+
         return response()->json([
             'data' => $outlets->map(fn (Outlet $o) => $this->present($o))->values(),
+            'meta' => [
+                'total'     => $outlets->count(),
+                'located'   => $located,
+                'unlocated' => $outlets->count() - $located,
+            ],
         ]);
     }
 

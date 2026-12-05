@@ -19,6 +19,9 @@
                   (mis. ['tanpa_lokasi' => '1'] dari link alert). Nilai kosong diabaikan.
 
     - grid      : kelas kolom grid (default "md:grid-cols-2 lg:grid-cols-6").
+    - client    : bool. Untuk halaman yang memuat data lewat fetch (mis. peta): form TIDAK dikirim;
+                  setiap perubahan memicu event 'filter-bar:change' (bubbles) dengan detail
+                  { name: value, ... } dari semua kolom form. Halaman yang menyimpan nilai ke URL.
 
     Slot: kolom filter. Form sudah berupa grid: 1 kolom (mobile), 2 kolom (md), 6 kolom (lg),
     gap 12px. Atur lebar kolom lewat class anak (mis. md:col-span-2 lg:col-span-2).
@@ -38,17 +41,27 @@
     'hidden' => [],
     'clearUrl' => null,
     'grid' => 'md:grid-cols-2 lg:grid-cols-6',
+    'client' => false,
 ])
 
 <div {{ $attributes }}>
     <form method="GET" action="{{ $action }}" role="search" aria-label="{{ $label }}"
+          @if ($client) data-filter-client @endif
           x-data="{
               submitting: false,
               submit() {
                   {{-- $el, bukan $root: bila dipanggil dari komponen anak (x-filter-search),
                        $root menunjuk ke komponen anak itu, bukan ke <form>. --}}
                   const form = this.$el.closest('form');
-                  if (! form || this.submitting) return;
+                  if (! form) return;
+                  @if ($client)
+                      form.dispatchEvent(new CustomEvent('filter-bar:change', {
+                          bubbles: true,
+                          detail: Object.fromEntries(new FormData(form)),
+                      }));
+                      return;
+                  @endif
+                  if (this.submitting) return;
                   this.submitting = true;
                   form.requestSubmit();
               },
@@ -56,12 +69,16 @@
           {{-- [data-searchable-select]: input hidden <x-searchable-select>, yang mengirim 'change'
                setelah nilainya diperbarui. --}}
           x-on:change="if ($event.target.matches('select, input[type=date], input[data-searchable-select]')) submit()"
+          @if ($client)
+          x-on:submit.prevent="submit()"
+          @else
           x-on:submit="
               submitting = true;
               {{-- Kolom kosong tidak dikirim (URL bersih); diaktifkan lagi saat kembali lewat tombol Back. --}}
               $root.querySelectorAll('input[name], select[name]').forEach(el => { if (el.value === '') el.disabled = true; });
           "
           x-on:pageshow.window="submitting = false; $root.querySelectorAll('[name]').forEach(el => el.disabled = false)"
+          @endif
           class="grid grid-cols-1 items-start gap-3 {{ $grid }}">
         @foreach ($hidden as $name => $value)
             @if (filled($value))

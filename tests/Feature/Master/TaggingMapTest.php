@@ -195,4 +195,63 @@ class TaggingMapTest extends TestCase
             ->assertSee('name="latitude"', false)
             ->assertSee('value="-7.4722000"', false);
     }
+
+    // ---------------------------------------------------------------------
+    // Filter Area & jumlah outlet tanpa titik
+    // ---------------------------------------------------------------------
+
+    public function test_outlets_json_area_filter_counts_outlets_without_coordinates(): void
+    {
+        $jombang = Area::factory()->create(['name' => 'Jombang']);
+        $withPoint = Outlet::factory()->count(3)->create(['area_id' => $this->area->id]);
+        $noPoint = Outlet::factory()->count(2)->withoutLocation()->create(['area_id' => $this->area->id]);
+        Outlet::factory()->count(4)->create(['area_id' => $jombang->id]);
+
+        $response = $this->actingAs($this->master)
+            ->getJson(route('master.tagging-map.outlets', ['area' => $this->area->id, 'aktif' => 'semua']))
+            ->assertOk()
+            ->assertJsonPath('meta.total', 5)
+            ->assertJsonPath('meta.located', 3)
+            ->assertJsonPath('meta.unlocated', 2);
+
+        $data = collect($response->json('data'));
+        // Marker = outlet berkoordinat sesuai filter; outlet tanpa titik ikut dikirim (latitude null).
+        $this->assertEqualsCanonicalizing($withPoint->modelKeys(),
+            $data->whereNotNull('latitude')->pluck('id')->all());
+        $this->assertEqualsCanonicalizing($noPoint->modelKeys(),
+            $data->whereNull('latitude')->pluck('id')->all());
+        $this->assertTrue($data->every(fn ($o) => $o['area'] === 'Kota Mojokerto'));
+    }
+
+    public function test_outlets_json_for_area_without_outlets_is_empty(): void
+    {
+        $empty = Area::factory()->create(['name' => 'Area Kosong']);
+        Outlet::factory()->create(['area_id' => $this->area->id]);
+
+        $this->actingAs($this->master)
+            ->getJson(route('master.tagging-map.outlets', ['area' => $empty->id]))
+            ->assertOk()
+            ->assertJsonPath('data', [])
+            ->assertJsonPath('meta.total', 0)
+            ->assertJsonPath('meta.located', 0);
+    }
+
+    public function test_page_uses_searchable_area_filter_with_selected_area_from_url(): void
+    {
+        $jombang = Area::factory()->create(['name' => 'Jombang']);
+
+        $html = $this->actingAs($this->master)
+            ->get(route('master.tagging-map.index', ['area' => $jombang->id]))
+            ->assertOk()
+            ->assertSee('data-filter-client', false)
+            ->assertSee('Semua area')
+            ->assertSee('x-on:filter-bar:change="applyFilters($event.detail)"', false)
+            ->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/<input type="hidden"[^>]*name="area"[^>]*value="'.$jombang->id.'"[^>]*data-searchable-select/s', $html);
+        $this->assertMatchesRegularExpression('/x-text="selectedLabel[^"]*">Jombang<\/span>/', $html);
+        // Tombol "Filter" untuk mobile.
+        $this->assertStringContainsString('aria-controls="map-filters"', $html);
+    }
 }
