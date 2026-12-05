@@ -105,18 +105,30 @@
             this.open = false;
             this.search = '';
             this.highlightedIndex = -1;
-            // Dispatch event untuk parent Alpine component
-            this.$dispatch('change', { value: value });
-            this.$el.dispatchEvent(new CustomEvent('change', { detail: { value: value }, bubbles: true }));
+            
+            // Trigger native events AFTER value updated
+            this.$nextTick(() => {
+                const input = this.$refs.hiddenInput;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            // Dispatch Alpine event untuk filter-bar auto-submit
+            this.$dispatch('searchable-select-change', { value: value });
         },
         
         clear() {
             this.selected = '';
             this.selectedLabel = '';
             this.$refs.hiddenInput.value = '';
-            // Dispatch event untuk parent Alpine component
-            this.$dispatch('change', { value: '' });
-            this.$el.dispatchEvent(new CustomEvent('change', { detail: { value: '' }, bubbles: true }));
+            
+            // Trigger native events AFTER value cleared
+            this.$nextTick(() => {
+                const input = this.$refs.hiddenInput;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            // Dispatch Alpine event untuk filter-bar auto-submit
+            this.$dispatch('searchable-select-change', { value: '' });
         },
         
         toggle() {
@@ -193,6 +205,7 @@
             :aria-expanded="open"
             aria-haspopup="listbox"
             @if($ariaDescribedby) aria-describedby="{{ $ariaDescribedby }}" @endif
+            :title="selectedLabel"
             role="combobox">
         
         <span class="block truncate" x-text="selectedLabel || @js($placeholder)"></span>
@@ -281,8 +294,8 @@
                                     </svg>
                                 </span>
                                 
-                                {{-- Label dengan highlight search term --}}
-                                <span class="block truncate pr-8 text-sm text-slate-900 dark:text-slate-100">
+                                {{-- Label dengan highlight search term - tidak di-truncate, biarkan wrap --}}
+                                <span class="block break-words pr-8 text-sm text-slate-900 dark:text-slate-100" :title="label">
                                     <template x-if="search !== ''">
                                         <span x-html="label.replace(new RegExp('(' + search + ')', 'gi'), '<strong>$1</strong>')"></span>
                                     </template>

@@ -378,4 +378,53 @@ class OutletManagementTest extends TestCase
         $this->assertSame([$b->id], $ids(['aktif' => 'nonaktif']));
         $this->assertSame([$b->id], $ids(['tanpa_lokasi' => 1]));
     }
+
+    public function test_area_filter_works_via_url_parameter(): void
+    {
+        $mojokerto = Area::factory()->create(['name' => 'Mojokerto']);
+        $surabaya = Area::factory()->create(['name' => 'Surabaya']);
+        
+        $mojoOutlet = Outlet::factory()->create(['area_id' => $mojokerto->id, 'name' => 'Toko Mojo']);
+        $sbyOutlet = Outlet::factory()->create(['area_id' => $surabaya->id, 'name' => 'Toko Sby']);
+
+        // Test filter dengan area_id Mojokerto
+        $response = $this->actingAs($this->master)
+            ->get(route('master.outlets.index', ['area' => $mojokerto->id]))
+            ->assertOk();
+
+        $outlets = $response->viewData('outlets');
+        $ids = collect($outlets->items())->pluck('id')->all();
+
+        $this->assertSame([$mojoOutlet->id], $ids);
+        $this->assertNotContains($sbyOutlet->id, $ids);
+        
+        // Cek filter terpilih di view data
+        $this->assertSame((string) $mojokerto->id, $response->viewData('filters')['area']);
+    }
+
+    public function test_area_filter_persists_in_pagination_links(): void
+    {
+        $mojokerto = Area::factory()->create(['name' => 'Mojokerto']);
+        
+        // Buat 15 outlet di area Mojokerto (melebihi PER_PAGE = 10)
+        Outlet::factory()->count(15)->create(['area_id' => $mojokerto->id]);
+        
+        // Buat 5 outlet di area lain (tidak boleh muncul)
+        Outlet::factory()->count(5)->create(['area_id' => $this->area->id]);
+
+        $response = $this->actingAs($this->master)
+            ->get(route('master.outlets.index', ['area' => $mojokerto->id]))
+            ->assertOk();
+
+        $outlets = $response->viewData('outlets');
+        
+        // Halaman 1: 10 outlet dari Mojokerto
+        $this->assertCount(10, $outlets->items());
+        $this->assertSame(15, $outlets->total());
+        
+        // Cek URL pagination mengandung area parameter
+        $paginationUrl = $outlets->url(2);
+        $this->assertStringContainsString('area='.$mojokerto->id, $paginationUrl);
+        $this->assertStringContainsString('page=2', $paginationUrl);
+    }
 }

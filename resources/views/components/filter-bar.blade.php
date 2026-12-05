@@ -54,6 +54,7 @@
               },
           }"
           x-on:change="if ($event.target.matches('select, input[type=date]')) submit()"
+          x-on:searchable-select-change="submit()"
           x-on:submit="
               submitting = true;
               {{-- Kolom kosong tidak dikirim (URL bersih); diaktifkan lagi saat kembali lewat tombol Back. --}}
