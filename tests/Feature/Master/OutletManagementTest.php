@@ -427,4 +427,57 @@ class OutletManagementTest extends TestCase
         $this->assertStringContainsString('area='.$mojokerto->id, $paginationUrl);
         $this->assertStringContainsString('page=2', $paginationUrl);
     }
+
+    public function test_area_filter_page_shows_selected_area_and_only_its_outlets(): void
+    {
+        $mojokerto = Area::factory()->create(['name' => 'Mojokerto']);
+        $surabaya = Area::factory()->create(['name' => 'Surabaya']);
+        Outlet::factory()->create(['area_id' => $mojokerto->id, 'name' => 'Toko Mojo Jaya']);
+        Outlet::factory()->create(['area_id' => $surabaya->id, 'name' => 'Toko Sby Makmur']);
+
+        $html = $this->actingAs($this->master)
+            ->get(route('master.outlets.index', ['area' => $mojokerto->id]))
+            ->assertOk()
+            ->assertSee('Toko Mojo Jaya')
+            ->assertDontSee('Toko Sby Makmur')
+            ->getContent();
+
+        // Input hidden membawa nilai area & dikenali filter-bar; label area tampil terpilih.
+        $this->assertMatchesRegularExpression(
+            '/<input type="hidden"[^>]*name="area"[^>]*value="'.$mojokerto->id.'"[^>]*data-searchable-select/s',
+            $html,
+        );
+        $this->assertMatchesRegularExpression('/x-text="selectedLabel[^"]*">Mojokerto<\/span>/', $html);
+        // Filter-bar langsung memfilter saat input hidden searchable-select berubah.
+        $this->assertStringContainsString('input[data-searchable-select]', $html);
+    }
+
+    public function test_area_filter_pagination_links_in_page_carry_area(): void
+    {
+        $mojokerto = Area::factory()->create(['name' => 'Mojokerto']);
+        Outlet::factory()->count(15)->create(['area_id' => $mojokerto->id]);
+        Outlet::factory()->count(5)->create(['area_id' => $this->area->id]);
+
+        $html = $this->actingAs($this->master)
+            ->get(route('master.outlets.index', ['area' => $mojokerto->id]))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('/href="[^"]*area='.$mojokerto->id.'[^"]*page=2"/', html_entity_decode($html));
+
+        $page2 = $this->actingAs($this->master)
+            ->get(route('master.outlets.index', ['area' => $mojokerto->id, 'page' => 2]))
+            ->assertOk()
+            ->viewData('outlets');
+        $this->assertCount(5, $page2->items());
+        $this->assertTrue(collect($page2->items())->every(fn ($o) => $o->area_id === $mojokerto->id));
+    }
+
+    public function test_unknown_area_value_shows_placeholder(): void
+    {
+        $this->actingAs($this->master)
+            ->get(route('master.outlets.index', ['area' => 999999]))
+            ->assertOk()
+            ->assertSee('Pilih area');
+    }
 }

@@ -128,10 +128,10 @@
                 {{-- Area dengan searchable select --}}
                 <div class="min-w-0">
                     <x-input-label for="filter-area" value="Area" />
-                    <x-searchable-select 
+                    <x-searchable-select
                         id="filter-area"
                         name="area"
-                        :value="$filters['area']"
+                        :selected="$filters['area']"
                         :options="$areaOptions"
                         placeholder="Pilih area"
                         empty-text="Tidak ada area"

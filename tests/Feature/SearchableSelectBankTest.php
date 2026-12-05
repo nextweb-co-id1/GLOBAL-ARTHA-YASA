@@ -274,4 +274,18 @@ class SearchableSelectBankTest extends TestCase
             $this->assertContains($data['type'], ['bank', 'ewallet', 'other'], "Provider {$code} type harus bank/ewallet/other");
         }
     }
+
+    public function test_payment_provider_select_is_not_wired_to_auto_submit(): void
+    {
+        $html = $this->actingAs($this->master)
+            ->get(route('master.users.create'))
+            ->assertOk()
+            ->getContent();
+
+        // Form pengguna bukan <x-filter-bar>: tidak ada handler auto-submit.
+        $this->assertStringNotContainsString('requestSubmit', $html);
+        // Kartu rekening mendengarkan event kustom (punya detail), bukan 'change' native.
+        $this->assertStringContainsString('x-on:searchable-select:change="provider = $event.detail.value"', $html);
+        $this->assertMatchesRegularExpression('/<input type="hidden"[^>]*name="payment_provider"[^>]*value=""/s', $html);
+    }
 }

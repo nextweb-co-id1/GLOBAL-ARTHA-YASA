@@ -60,7 +60,7 @@
     </div>
     <div class="{{ $cardBody }}">
         {{-- Bank / e-wallet --}}
-        <div class="min-w-0" x-on:change="provider = $event.detail.value">
+        <div class="min-w-0" x-on:searchable-select:change="provider = $event.detail.value">
             <x-input-label for="payment_provider" value="Bank / e-wallet" />
             <div class="mt-1.5">
                 <x-searchable-select 
