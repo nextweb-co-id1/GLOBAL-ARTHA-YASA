@@ -107,7 +107,7 @@ Route::prefix('master')
 
         // Produk: pantau SKU, stok per area, dan tren (read-only).
         Route::get('/products', [MasterProductController::class, 'index'])->name('products.index');
-        Route::get('/products/{product}', [MasterProductController::class, 'show'])->name('products.show');
+        Route::get('/products/{product}', [MasterProductController::class, 'show'])->whereNumber('product')->name('products.show');
 
         // Laporan Logistik: rekap & riwayat input stok serta pengajuan SKU (read-only).
         Route::get('/logistics-report', [MasterLogisticsReportController::class, 'index'])->name('logistics-report.index');

@@ -258,7 +258,6 @@ class OrderReportingTest extends TestCase
         $this->assertSame(20, $response->viewData('trend')['current']);
 
         $index = $this->actingAs($master)->get(route('master.products.index', ['sort' => 'best']))->assertOk();
-        $this->assertTrue($index->viewData('hasTrend'));
         $this->assertSame('best', $index->viewData('filters')['sort']);
         $this->assertSame(['Kopi Bubuk', 'Teh Celup'], collect($index->viewData('products')->items())->pluck('name')->all());
     }

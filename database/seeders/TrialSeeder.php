@@ -3,6 +3,14 @@
 namespace Database\Seeders;
 
 use App\Enums\VisitResult;
+use App\Models\ApprovalLog;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\StockRequest;
+use App\Services\ApprovalInboxService;
+use App\Services\OrderService;
+use App\Services\StockRequestService;
+use Illuminate\Support\Facades\DB;
 use App\Models\Area;
 use App\Models\AsmAreaRotation;
 use App\Models\Attendance;
@@ -43,11 +51,13 @@ class TrialSeeder extends Seeder
         // Area HARUS dibuat paling awal karena diperlukan oleh Users
         $this->seedMasterAreas();
         $this->seedMasterUsers();
+        $this->seedMasterProducts();
         $this->seedMasterAsmRotations();
         $this->seedTrialSalesUsers(); // sebelum lokasi live supaya Sales trial ikut dapat titik live
         $this->seedMasterLiveLocations();
         $this->seedMasterOutlets();
         $this->seedMasterDailyTasks();
+        $this->seedMasterProductSales();
 
         $this->command->newLine();
         $this->command->info('✅ Seeding data trial selesai!');
@@ -639,6 +649,243 @@ class TrialSeeder extends Seeder
         $this->command->info("📈 {$count['tasks']} task untuk {$sales->count()} Sales ({$todayCount} hari ini), "
             ."{$count['done']} selesai ({$count['outside']} check-in di luar radius), {$count['running']} berjalan, "
             ."{$missed} terlewat. {$count['skipped']} hari×Sales dilewati karena ASM belum memegang area.");
+    }
+
+    // ------------------------------------------------------------------
+    // Produk Master (/master/products)
+    // ------------------------------------------------------------------
+
+    /** Penanda catatan order trial (dipakai untuk membersihkan saat dijalankan ulang). */
+    public const PRODUCT_SALES_MARKER = '[trial] penjualan produk';
+
+    /**
+     * SKU trial: [kode, nama, kategori, satuan, isi, harga, min stok, profil penjualan, stok akhir per area].
+     * Profil (periode 30 hari terakhir vs 30 hari sebelumnya): naik, turun, stabil, baru (baru laku periode
+     * ini), mati (tidak pernah terjual), lama (laku dulu lalu dinonaktifkan), pending / ditolak (belum disetujui).
+     * Stok akhir < min stok = tampil merah (menipis); 0 = habis.
+     */
+    private const TRIAL_PRODUCTS = [
+        ['TRX-001', 'Air Mineral 600 ml', 'Minuman', 'dus', 24, 48000, 10, 'naik', 40],
+        ['TRX-002', 'Air Mineral 1500 ml', 'Minuman', 'dus', 12, 52000, 10, 'stabil', 35],
+        ['TRX-003', 'Teh Botol 350 ml', 'Minuman', 'dus', 24, 72000, 8, 'turun', 30],
+        ['TRX-004', 'Kopi Susu Kaleng 240 ml', 'Minuman', 'dus', 24, 120000, 6, 'naik', 4],
+        ['TRX-005', 'Susu UHT Coklat 200 ml', 'Minuman', 'karton', 36, 135000, 6, 'baru', 25],
+        ['TRX-006', 'Mie Goreng Instan', 'Makanan', 'dus', 40, 115000, 10, 'naik', 50],
+        ['TRX-007', 'Mie Kuah Ayam Bawang', 'Makanan', 'dus', 40, 110000, 10, 'turun', 45],
+        ['TRX-008', 'Kecap Manis 600 ml', 'Bumbu', 'botol', 1, 24000, 12, 'stabil', 8],
+        ['TRX-009', 'Saus Sambal 340 ml', 'Bumbu', 'botol', 1, 15000, 12, 'turun', 30],
+        ['TRX-010', 'Minyak Goreng 1 L', 'Sembako', 'pcs', 1, 19000, 20, 'naik', 60],
+        ['TRX-011', 'Gula Pasir 1 kg', 'Sembako', 'pak', 1, 17500, 20, 'stabil', 0],
+        ['TRX-012', 'Beras Premium 5 kg', 'Sembako', 'pak', 1, 78000, 5, 'baru', 15],
+        ['TRX-013', 'Biskuit Kelapa', 'Makanan Ringan', 'dus', 20, 64000, 5, 'stabil', 20],
+        ['TRX-014', 'Wafer Coklat', 'Makanan Ringan', 'renteng', 10, 9000, 10, 'naik', 40],
+        ['TRX-015', 'Keripik Singkong Balado', 'Makanan Ringan', 'pak', 10, 25000, 5, 'turun', 3],
+        ['TRX-016', 'Kacang Atom', 'Makanan Ringan', 'renteng', 10, 11000, 5, 'mati', 20],
+        ['TRX-017', 'Sabun Mandi Batang', 'Perawatan Diri', 'dus', 72, 180000, 4, 'stabil', 12],
+        ['TRX-018', 'Sampo Sachet', 'Perawatan Diri', 'renteng', 12, 6000, 10, 'mati', 25],
+        ['TRX-019', 'Deterjen Bubuk 800 g', 'Kebersihan', 'pak', 1, 21000, 10, 'naik', 30],
+        ['TRX-020', 'Pasta Gigi 190 g', 'Perawatan Diri', 'pcs', 1, 14000, 10, 'baru', 6],
+        ['TRX-021', 'Tisu Wajah 250 lembar', 'Kebersihan', 'pak', 1, 16000, 8, 'lama', 10],
+        ['TRX-022', 'Kopi Bubuk Sachet', 'Minuman', 'renteng', 10, 13000, 10, 'lama', 0],
+        ['TRX-023', 'Jus Jambu 250 ml', 'Minuman', 'dus', 24, 66000, 6, 'pending', 0],
+        ['TRX-024', 'Permen Jahe', 'Makanan Ringan', 'pak', 50, 8000, 5, 'ditolak', 0],
+    ];
+
+    /** Bobot penjualan [30 hari sebelumnya, 30 hari terakhir] per profil. */
+    private const SALES_WEIGHT = [
+        'naik' => [1, 3], 'turun' => [3, 1], 'stabil' => [2, 2], 'baru' => [0, 2],
+        'lama' => [2, 0], 'mati' => [0, 0], 'pending' => [0, 0], 'ditolak' => [0, 0],
+    ];
+
+    /**
+     * SKU trial lewat alur klien: dibuat Logistik (pending), diputuskan Master lewat
+     * ApprovalInboxService (product_sku). Aman dijalankan ulang (kunci = kode SKU; SKU yang sudah
+     * diputuskan tidak diputuskan ulang). Stok & penjualan diisi seedMasterProductSales().
+     */
+    private function seedMasterProducts(): void
+    {
+        $this->command->info('📦 Seeding SKU untuk halaman Produk Master...');
+
+        $logistik = User::where('username', 'logistik.gudang1')->first();
+        $master = User::where('role', User::ROLE_MASTER)->orderBy('id')->first();
+        if (! $logistik || ! $master) {
+            $this->command->warn('⚠️  User Logistik/Master tidak ditemukan, skip seeding produk');
+
+            return;
+        }
+
+        $this->travel(CarbonImmutable::now('Asia/Jakarta')->subDays(62)->setTime(9, 0));
+        $approvals = app(ApprovalInboxService::class);
+        $made = 0;
+
+        foreach (self::TRIAL_PRODUCTS as [$sku, $name, $category, $unit, $content, $price, $min, $profile]) {
+            $product = Product::withTrashed()->firstOrNew(['sku' => $sku]);
+            $isNew = ! $product->exists;
+            $product->fill([
+                'name' => $name, 'category' => $category, 'unit' => $unit, 'unit_content' => $content,
+                'selling_price' => $price, 'min_stock' => $min, 'description' => "Isi {$content} per {$unit}.",
+                'is_active' => true,
+            ]);
+            if ($isNew) {
+                $product->fill(['approval_status' => 'pending', 'created_by' => $logistik->id]);
+                $made++;
+            }
+            $product->save();
+            if ($product->trashed()) {
+                $product->restore();
+            }
+
+            if ($product->approval_status->value === 'pending' && $profile !== 'pending') {
+                $profile === 'ditolak'
+                    ? $approvals->decide('product_sku', $product->id, $master, 'rejected', 'Foto & barcode belum dilampirkan.')
+                    : $approvals->decide('product_sku', $product->id, $master, 'approved');
+            }
+        }
+
+        Carbon::setTestNow();
+        CarbonImmutable::setTestNow();
+        $this->command->info('   ✓ '.count(self::TRIAL_PRODUCTS)." SKU trial ({$made} baru).");
+    }
+
+    /**
+     * Stok & penjualan SKU trial (60 hari terakhir), semuanya lewat service:
+     * - Stok masuk: StockRequestService::submitInput (Logistik) -> Approval Master -> StockService.
+     * - Order: OrderService::create oleh Sales trial (outlet di areanya) -> verify oleh ASM-nya
+     *   (stok terpotong lewat StockService). Sebagian order dibiarkan menunggu, ditolak, dibatalkan.
+     * Jam server dimundurkan per hari (travel) supaya order_date & tanggal mutasi sesuai.
+     * Stok awal = rencana penjualan + stok akhir yang diinginkan, jadi saldo tidak pernah minus.
+     * Aman dijalankan ulang: order trial (catatan PRODUCT_SALES_MARKER), mutasi, saldo, dan pengajuan
+     * stok SKU trial dihapus lalu dibuat ulang.
+     */
+    private function seedMasterProductSales(): void
+    {
+        $this->command->info('🛒 Seeding stok & penjualan untuk halaman Produk Master...');
+
+        $products = Product::whereIn('sku', array_column(self::TRIAL_PRODUCTS, 0))->get()->keyBy('sku');
+        $logistik = User::where('username', 'logistik.gudang1')->first();
+        $master = User::where('role', User::ROLE_MASTER)->orderBy('id')->first();
+        $sales = User::where('role', User::ROLE_SALES)
+            ->whereIn('username', ['sales.kota1', 'sales.kota2', 'sales.kab1', 'sales.kab2', 'sales.jombang1', 'sales.jombang2'])
+            ->where('is_active', true)->whereNotNull('area_id')->with('asm')->get();
+        $areas = Area::whereIn('id', $sales->pluck('area_id')->unique())->get()->keyBy('id');
+        if ($products->isEmpty() || ! $logistik || ! $master || $sales->isEmpty()) {
+            $this->command->warn('⚠️  SKU/Logistik/Sales trial tidak lengkap, skip seeding penjualan produk');
+
+            return;
+        }
+
+        // 1. Bersihkan data lama SKU trial.
+        $productIds = $products->pluck('id');
+        $orderIds = Order::query()->where('notes', 'like', self::PRODUCT_SALES_MARKER.'%')->pluck('id');
+        $requestIds = StockRequest::query()->whereIn('product_id', $productIds)->pluck('id');
+        DB::transaction(function () use ($productIds, $orderIds, $requestIds) {
+            DB::table('stock_movements')->whereIn('product_id', $productIds)->delete();
+            DB::table('product_stocks')->whereIn('product_id', $productIds)->delete();
+            DB::table('order_items')->whereIn('order_id', $orderIds)->delete();
+            DB::table('orders')->whereIn('id', $orderIds)->delete();
+            ApprovalLog::query()->where('subject_type', (new StockRequest)->getMorphClass())->whereIn('subject_id', $requestIds)->delete();
+            DB::table('stock_requests')->whereIn('id', $requestIds)->delete();
+        });
+        // Produk "lama" diaktifkan dulu supaya bisa dijual di periode sebelumnya.
+        Product::whereIn('sku', collect(self::TRIAL_PRODUCTS)->where(7, 'lama')->pluck(0))->update(['is_active' => true]);
+
+        // 2. Rencana order (deterministik): hari ke-59..0 yang lalu, tanpa Minggu, per Sales.
+        mt_srand(20261208);
+        $today = CarbonImmutable::now('Asia/Jakarta')->startOfDay();
+        $sellable = collect(self::TRIAL_PRODUCTS)->filter(fn ($r) => array_sum(self::SALES_WEIGHT[$r[7]]) > 0 && $products->has($r[0]));
+        $outletsByArea = Outlet::query()->active()->whereIn('area_id', $areas->keys())->get(['id', 'area_id'])->groupBy('area_id');
+        $plan = [];
+        $planned = []; // [sku][area_id] => qty
+        for ($ago = 59; $ago >= 0; $ago--) {
+            $day = $today->subDays($ago);
+            if ($day->isSunday()) {
+                continue;
+            }
+            $window = $ago <= 29 ? 1 : 0;
+            foreach ($sales as $user) {
+                $outlets = $outletsByArea->get($user->area_id);
+                if (! $outlets || mt_rand(1, 100) > 70) {
+                    continue;
+                }
+                $items = [];
+                foreach ($sellable as $row) {
+                    $weight = self::SALES_WEIGHT[$row[7]][$window];
+                    if ($weight > 0 && mt_rand(1, 100) <= 12 * $weight) {
+                        $items[$products[$row[0]]->id] = mt_rand(1, 4);
+                        $planned[$row[0]][$user->area_id] = ($planned[$row[0]][$user->area_id] ?? 0) + $items[$products[$row[0]]->id];
+                    }
+                }
+                if ($items !== []) {
+                    $plan[] = ['day' => $day, 'sales' => $user, 'outlet' => $outlets[mt_rand(0, $outlets->count() - 1)]->id, 'items' => $items, 'status' => 'terverifikasi'];
+                }
+            }
+        }
+        // Beberapa order tidak dihitung: menunggu verifikasi (2 hari terakhir), ditolak, dibatalkan.
+        foreach ([[1, 'menunggu'], [0, 'menunggu'], [3, 'ditolak'], [12, 'ditolak'], [6, 'dibatalkan']] as $i => [$ago, $status]) {
+            $user = $sales[$i % $sales->count()];
+            $outlets = $outletsByArea->get($user->area_id);
+            $row = $sellable->filter(fn ($r) => $r[8] >= 20 && in_array($r[7], ['naik', 'stabil', 'turun'], true))->values()[$i];
+            if ($outlets) {
+                $plan[] = ['day' => $today->subDays($ago), 'sales' => $user, 'outlet' => $outlets->first()->id, 'items' => [$products[$row[0]]->id => 5], 'status' => $status];
+            }
+        }
+        usort($plan, fn ($a, $b) => $a['day'] <=> $b['day']);
+
+        // 3. Stok masuk awal (62 hari lalu): rencana terjual + stok akhir yang diinginkan, per area Sales.
+        $stockRequests = app(StockRequestService::class);
+        $approvals = app(ApprovalInboxService::class);
+        $this->travel($today->subDays(61)->setTime(8, 0));
+        foreach (self::TRIAL_PRODUCTS as $row) {
+            [$sku, , , , , , , $profile, $final] = $row;
+            if (in_array($profile, ['pending', 'ditolak'], true) || ! $products->has($sku)) {
+                continue;
+            }
+            foreach ($areas as $area) {
+                $qty = ($planned[$sku][$area->id] ?? 0) + $final;
+                if ($qty <= 0) {
+                    continue;
+                }
+                $request = $stockRequests->submitInput($products[$sku]->fresh(), $area, $qty, 'Stok awal gudang (trial)', $logistik);
+                $approvals->decide('stock_input', $request->id, $master, 'approved');
+            }
+        }
+        // Satu pengajuan stok menunggu approval (tampil sebagai pemberitahuan di detail produk).
+        if ($products->has('TRX-004') && $areas->isNotEmpty()) {
+            $this->travel($today->subDay()->setTime(15, 0));
+            $stockRequests->submitInput($products['TRX-004']->fresh(), $areas->first(), 48, 'Kiriman pabrik minggu ini (trial)', $logistik);
+        }
+
+        // 4. Order lewat OrderService, diverifikasi/ditolak/dibatalkan sesuai rencana.
+        $orders = app(OrderService::class);
+        $count = ['terverifikasi' => 0, 'menunggu' => 0, 'ditolak' => 0, 'dibatalkan' => 0, 'gagal' => 0];
+        foreach ($plan as $i => $p) {
+            $this->travel($p['day']->setTime(9 + $i % 6, ($i * 7) % 60));
+            try {
+                $order = $orders->create($p['sales'], Outlet::find($p['outlet']), $p['items'], null, self::PRODUCT_SALES_MARKER);
+                $this->travel($p['day']->setTime(16, ($i * 3) % 60));
+                $asm = $p['sales']->asm ?? $master;
+                match ($p['status']) {
+                    'terverifikasi' => $orders->verify($order, $asm),
+                    'ditolak' => $orders->reject($order, $asm, 'Outlet membatalkan pesanan saat dikonfirmasi.'),
+                    'dibatalkan' => $orders->cancel($order, $p['sales'], 'Salah input jumlah.'),
+                    default => null,
+                };
+                $count[$p['status']]++;
+            } catch (ValidationException $e) {
+                $count['gagal']++;
+            }
+        }
+
+        // 5. Produk "lama" dinonaktifkan (masih punya riwayat penjualan periode sebelumnya).
+        $this->travel($today->subDays(25)->setTime(10, 0));
+        Product::whereIn('sku', collect(self::TRIAL_PRODUCTS)->where(7, 'lama')->pluck(0))->update(['is_active' => false]);
+
+        Carbon::setTestNow();
+        CarbonImmutable::setTestNow();
+
+        $negative = DB::table('product_stocks')->whereIn('product_id', $productIds)->where('quantity', '<', 0)->count();
+        $this->command->info("   ✓ {$count['terverifikasi']} order terverifikasi, {$count['menunggu']} menunggu, "
+            ."{$count['ditolak']} ditolak, {$count['dibatalkan']} dibatalkan ({$count['gagal']} gagal). Stok minus: {$negative}.");
     }
 
     /** Majukan/mundurkan jam server (dipakai service) ke waktu WIB tertentu. */
