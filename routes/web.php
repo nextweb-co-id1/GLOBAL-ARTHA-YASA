@@ -124,6 +124,7 @@ Route::prefix('master')
 
         // Daily Task per Area: pantau task kunjungan harian (read-only).
         Route::get('/daily-tasks', [MasterDailyTaskController::class, 'index'])->name('daily-tasks.index');
+        Route::get('/daily-tasks/{task}', [MasterDailyTaskController::class, 'show'])->whereNumber('task')->name('daily-tasks.show');
 
         // Detail kunjungan (read-only, tampilan bersama dengan ASM).
         Route::get('/visits/{visit}', [MasterVisitController::class, 'show'])->whereNumber('visit')->name('visits.show');

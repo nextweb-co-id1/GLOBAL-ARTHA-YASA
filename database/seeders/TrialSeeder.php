@@ -2,15 +2,25 @@
 
 namespace Database\Seeders;
 
+use App\Enums\VisitResult;
 use App\Models\Area;
 use App\Models\AsmAreaRotation;
 use App\Models\Attendance;
+use App\Models\DailyTask;
 use App\Models\Outlet;
 use App\Models\User;
+use App\Models\Visit;
+use App\Models\VisitPhoto;
+use App\Services\TaskMappingService;
+use App\Services\VisitService;
 use Carbon\CarbonImmutable;
 use Faker\Factory as Faker;
 use Illuminate\Database\Seeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class TrialSeeder extends Seeder
 {
@@ -34,8 +44,10 @@ class TrialSeeder extends Seeder
         $this->seedMasterAreas();
         $this->seedMasterUsers();
         $this->seedMasterAsmRotations();
+        $this->seedTrialSalesUsers(); // sebelum lokasi live supaya Sales trial ikut dapat titik live
         $this->seedMasterLiveLocations();
         $this->seedMasterOutlets();
+        $this->seedMasterDailyTasks();
 
         $this->command->newLine();
         $this->command->info('✅ Seeding data trial selesai!');
@@ -431,6 +443,243 @@ class TrialSeeder extends Seeder
         $uncovered = Area::where('is_active', true)->uncoveredToday()->orderBy('name')->pluck('name');
         $this->command->info("📈 {$created} rotasi dibuat, {$kept} rotasi berjalan ASM lain dibiarkan. Total rotasi: "
             .AsmAreaRotation::count().'. Area tanpa ASM hari ini: '.($uncovered->join(', ') ?: '-'));
+    }
+
+    /**
+     * Akun Sales trial untuk Daily Task: [username, nama, area, username ASM atasan].
+     * "sales.nonaktif" dinonaktifkan SETELAH task-nya dibuat (cek tampilan Sales nonaktif).
+     */
+    private const DAILY_TASK_SALES = [
+        ['sales.kota1', 'Andi Saputra', 'Mojokerto Kota', 'asm.mojokerto'],
+        ['sales.kota2', 'Bayu Pratama', 'Mojokerto Kota', 'asm.mojokerto'],
+        ['sales.kota3', 'Citra Lestari', 'Mojokerto Kota', 'asm.mojokerto'],
+        ['sales.nonaktif', 'Hari Susanto', 'Mojokerto Kota', 'asm.mojokerto'],
+        ['sales.kab1', 'Dimas Nugroho', 'Mojokerto Kabupaten', 'asm.mojokerto'],
+        ['sales.kab2', 'Eka Wulandari', 'Mojokerto Kabupaten', 'asm.mojokerto'],
+        ['sales.jombang1', 'Fajar Hidayat', 'Jombang', 'asm.sampang'],
+        ['sales.jombang2', 'Gita Permata', 'Jombang', 'asm.sampang'],
+    ];
+
+    /**
+     * Akun Sales trial (DAILY_TASK_SALES) di bawah ASM trial; dibuat/diaktifkan ulang setiap run.
+     *
+     * @return \Illuminate\Support\Collection<string, User> keyBy username
+     */
+    private function seedTrialSalesUsers(): \Illuminate\Support\Collection
+    {
+        $areas = Area::whereIn('name', ['Mojokerto Kota', 'Mojokerto Kabupaten', 'Jombang'])->pluck('id', 'name');
+        $asms = User::where('role', User::ROLE_ASM)->whereIn('username', ['asm.mojokerto', 'asm.sampang'])->get()->keyBy('username');
+        if ($areas->count() < 3 || $asms->count() < 2) {
+            return collect();
+        }
+
+        $password = Hash::make('password');
+        $sales = collect(self::DAILY_TASK_SALES)->map(function (array $row) use ($areas, $asms, $password) {
+            $user = User::withTrashed()->updateOrCreate(
+                ['username' => $row[0]],
+                [
+                    'name' => $row[1], 'password' => $password, 'role' => User::ROLE_SALES,
+                    'area_id' => $areas[$row[2]], 'asm_id' => $asms[$row[3]]->id,
+                    'position' => 'Sales', 'joined_at' => now()->subYear(),
+                    'is_active' => true, 'approval_status' => User::APPROVAL_APPROVED,
+                    'approved_by' => $asms[$row[3]]->id, 'approved_at' => now()->subYear(),
+                    'created_by' => $asms[$row[3]]->id,
+                ],
+            );
+            if ($user->trashed()) {
+                $user->restore();
+            }
+
+            return $user;
+        })->keyBy('username');
+
+        return $sales;
+    }
+
+    /**
+     * Seed data trial untuk halaman Daily Task per Area (/master/daily-tasks).
+     *
+     * Lewat service yang sudah ada (tidak insert langsung):
+     * - TaskMappingService::createMany: ASM membuat task untuk Sales miliknya. Aturan service dipakai
+     *   apa adanya: task hanya dibuat pada hari ketika ASM memegang area Sales (rotasi dari
+     *   seedMasterAsmRotations), jadi Jombang & Mojokerto Kabupaten baru punya task sejak ASM-nya mulai.
+     * - VisitService::checkIn + finish: kunjungan selesai dengan foto placeholder (disk privat),
+     *   koordinat, sebagian di luar radius / outlet tanpa titik.
+     * Waktu "dimundurkan" per hari dengan Carbon::setTestNow supaya aturan "tanggal >= hari ini" dan
+     * jam server tetap dipakai service.
+     *
+     * Hasil: 30 hari terakhir (tanpa Minggu) + hari ini; campuran selesai, terlewat, berjalan dan
+     * belum dikerjakan hari ini; > 15 task hari ini (paginasi) dan ratusan task di rentang beberapa hari.
+     * Aman dijalankan ulang: task, kunjungan & foto milik Sales trial dihapus lalu dibuat ulang.
+     */
+    private function seedMasterDailyTasks(): void
+    {
+        $this->command->info('🗓️  Seeding data untuk halaman Daily Task per Area...');
+
+        $areas = Area::whereIn('name', ['Mojokerto Kota', 'Mojokerto Kabupaten', 'Jombang'])->pluck('id', 'name');
+        $asms = User::where('role', User::ROLE_ASM)->whereIn('username', ['asm.mojokerto', 'asm.sampang'])->get()->keyBy('username');
+        if ($areas->count() < 3 || $asms->count() < 2) {
+            $this->command->warn('⚠️  Area/ASM trial tidak lengkap, skip seeding daily task');
+
+            return;
+        }
+
+        // 1. Akun Sales trial (dibuat seedTrialSalesUsers, aktif supaya bisa diberi task oleh service).
+        $sales = $this->seedTrialSalesUsers();
+
+        // 2. Bersihkan data lama Sales trial (kunjungan + foto di disk, lalu task).
+        $disk = Storage::disk(VisitService::disk());
+        $visitIds = Visit::whereIn('user_id', $sales->pluck('id'))->pluck('id');
+        $disk->delete(array_filter(array_merge(
+            Visit::whereIn('id', $visitIds)->pluck('check_in_photo_path')->all(),
+            VisitPhoto::whereIn('visit_id', $visitIds)->pluck('path')->all(),
+        )));
+        VisitPhoto::whereIn('visit_id', $visitIds)->delete();
+        Visit::whereIn('id', $visitIds)->delete();
+        DailyTask::whereIn('sales_id', $sales->pluck('id'))->delete();
+
+        // 3. Foto placeholder (JPEG kecil) yang diunggah ulang di setiap check-in.
+        $photoPath = $this->placeholderPhoto();
+
+        $mapping = app(TaskMappingService::class);
+        $visits = app(VisitService::class);
+        $realNow = CarbonImmutable::now(AsmAreaRotation::TIMEZONE);
+        $today = $realNow->startOfDay();
+        $outlets = Outlet::query()->active()->whereIn('area_id', $areas->values())->orderBy('id')
+            ->get(['id', 'name', 'area_id', 'latitude', 'longitude'])->groupBy('area_id');
+        $notes = [null, 'Tawarkan promo bulan ini.', null, 'Cek stok rak depan.', 'Tagih nota sebelumnya.', null];
+        $results = [VisitResult::AdaOrder, VisitResult::TidakOrder, VisitResult::AdaOrder, VisitResult::TokoTutup, VisitResult::PemilikTidakAda, VisitResult::AdaOrder];
+        $allowOutside = config('visits.allow_outside_radius');
+        config(['visits.allow_outside_radius' => true]); // sebagian check-in sengaja di luar radius
+        $presentToday = Attendance::whereIn('user_id', $sales->pluck('id'))->where('date', $today->toDateString())
+            ->whereNotNull('check_in_at')->pluck('user_id');
+        $count = ['tasks' => 0, 'done' => 0, 'running' => 0, 'outside' => 0, 'skipped' => 0];
+
+        try {
+            foreach (range(-30, 0) as $offset) {
+                $day = $today->addDays($offset);
+                if ($day->isSunday()) {
+                    continue;
+                }
+                $isToday = $offset === 0;
+
+                foreach ($sales->values() as $s => $user) {
+                    $areaOutlets = $outlets->get($user->area_id, collect());
+                    if ($areaOutlets->isEmpty()) {
+                        continue;
+                    }
+
+                    // ASM membuat task pada pagi hari itu (WIB).
+                    $this->travel($day->setTime(6, 30));
+                    $take = $isToday ? 5 : 3;
+                    $start = ($s * 3 + $offset + 31) % $areaOutlets->count();
+                    $picked = $areaOutlets->slice($start)->concat($areaOutlets)->unique('id')->take($take);
+                    $asm = $asms->firstWhere('id', $user->asm_id);
+                    try {
+                        $mapping->createMany($asm, $user, Carbon::parse($day->toDateString()), $picked->pluck('id')->all(), $notes[($s + $offset + 30) % count($notes)]);
+                    } catch (ValidationException) {
+                        $count['skipped']++; // ASM belum memegang area Sales pada hari itu
+
+                        continue;
+                    }
+
+                    $tasks = DailyTask::forSales($user->id)->onDate($day->toDateString())->orderBy('sequence')->get();
+                    $count['tasks'] += $tasks->count();
+
+                    foreach ($tasks as $i => $task) {
+                        $seed = crc32($day->toDateString().'|'.$user->username.'|'.$task->sequence);
+                        // Lalu: ±70% selesai, sisanya terlewat. Hari ini: 2 selesai, 1 berjalan (sebagian Sales), sisanya belum.
+                        // Kunjungan hari ini dibuat >= 70 menit lalu (selesai sebelum titik "lokasi live"
+                        // dari seedMasterLiveLocations, 1–60 menit lalu), dan hanya bila masih di hari ini.
+                        // Sales tanpa absen hari ini (mis. "tanpa lokasi" di Sharelive) tidak berkunjung hari ini.
+                        $todayVisits = $isToday && $realNow->subMinutes(250)->isSameDay($realNow) && $presentToday->contains($user->id);
+                        $finish = $isToday ? $todayVisits && $i < 2 : $seed % 10 < 7;
+                        $running = $todayVisits && $i === 2 && $s % 2 === 0;
+                        if (! $finish && ! $running) {
+                            continue;
+                        }
+
+                        $checkInAt = $isToday
+                            ? $realNow->subMinutes(250 - $i * 60)
+                            : $day->setTime(8, 30)->addMinutes($i * 70 + $seed % 20);
+                        $outside = $seed % 6 === 0;
+                        [$lat, $lng] = $this->checkInPoint($task->outlet_id, $areaOutlets, $outside, $seed);
+
+                        $this->travel($checkInAt);
+                        $visit = $visits->checkIn($user, $task->outlet()->first(), $lat, $lng, 8 + $seed % 18,
+                            new UploadedFile($photoPath, 'check-in.jpg', 'image/jpeg', null, true));
+                        $count['outside'] += $visit->outside_radius ? 1 : 0;
+
+                        if ($running) {
+                            $count['running']++;
+
+                            continue;
+                        }
+
+                        $this->travel($checkInAt->addMinutes(15 + $seed % 25));
+                        $result = $results[$seed % count($results)];
+                        $extra = $seed % 3 === 0 ? [new UploadedFile($photoPath, 'rak.jpg', 'image/jpeg', null, true)] : [];
+                        $visits->finish($visit, $result, $result === VisitResult::TokoTutup ? 'Toko tutup, pemilik ke pasar.' : null, $extra, $lat, $lng);
+                        $count['done']++;
+                    }
+                }
+            }
+        } finally {
+            Carbon::setTestNow();
+            CarbonImmutable::setTestNow();
+            config(['visits.allow_outside_radius' => $allowOutside]);
+            @unlink($photoPath);
+        }
+
+        // 4. Satu Sales nonaktif (riwayat task-nya tetap tampil).
+        $sales['sales.nonaktif']->update(['is_active' => false]);
+
+        $todayCount = DailyTask::whereIn('sales_id', $sales->pluck('id'))->onDate($today->toDateString())->count();
+        $missed = DailyTask::whereIn('sales_id', $sales->pluck('id'))->progress(DailyTask::PROGRESS_MISSED)->count();
+        $this->command->info("📈 {$count['tasks']} task untuk {$sales->count()} Sales ({$todayCount} hari ini), "
+            ."{$count['done']} selesai ({$count['outside']} check-in di luar radius), {$count['running']} berjalan, "
+            ."{$missed} terlewat. {$count['skipped']} hari×Sales dilewati karena ASM belum memegang area.");
+    }
+
+    /** Majukan/mundurkan jam server (dipakai service) ke waktu WIB tertentu. */
+    private function travel(CarbonImmutable $wib): void
+    {
+        Carbon::setTestNow(Carbon::parse($wib->toIso8601String())->utc());
+        CarbonImmutable::setTestNow($wib->utc());
+    }
+
+    /**
+     * Titik check-in: dekat outlet (±10–60 m), atau ±250–400 m bila "di luar radius".
+     * Outlet tanpa titik: dekat rata-rata titik outlet di areanya.
+     *
+     * @return array{0: float, 1: float}
+     */
+    private function checkInPoint(int $outletId, $areaOutlets, bool $outside, int $seed): array
+    {
+        $outlet = $areaOutlets->firstWhere('id', $outletId);
+        $withPoint = $areaOutlets->whereNotNull('latitude');
+        $lat = $outlet?->latitude ?? $withPoint->avg('latitude') ?? -7.47;
+        $lng = $outlet?->longitude ?? $withPoint->avg('longitude') ?? 112.43;
+        $meters = $outside ? 250 + $seed % 150 : 10 + $seed % 50;
+        $deg = $meters / 111320; // 1 derajat lintang ≈ 111,32 km
+
+        return [round((float) $lat + ($seed % 2 ? $deg : -$deg), 7), round((float) $lng, 7)];
+    }
+
+    /** JPEG placeholder di folder temp (dihapus setelah seeding). */
+    private function placeholderPhoto(): string
+    {
+        $base = tempnam(sys_get_temp_dir(), 'trial-photo-');
+        @unlink($base);
+        $path = $base.'.jpg';
+        $img = imagecreatetruecolor(480, 360);
+        imagefill($img, 0, 0, imagecolorallocate($img, 226, 232, 240));
+        imagefilledrectangle($img, 40, 40, 440, 320, imagecolorallocate($img, 148, 163, 184));
+        imagestring($img, 5, 150, 170, 'FOTO KUNJUNGAN (TRIAL)', imagecolorallocate($img, 15, 23, 42));
+        imagejpeg($img, $path, 70);
+        imagedestroy($img);
+
+        return $path;
     }
 
     /** Penanda baris absen buatan seeder ini (hanya baris ini yang dibuat/diubah/dihapus saat diulang). */

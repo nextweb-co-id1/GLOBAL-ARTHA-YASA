@@ -25,6 +25,29 @@ class DailyTask extends Model
     /** @use HasFactory<\Database\Factories\DailyTaskFactory> */
     use HasFactory;
 
+    public const PROGRESS_DONE = 'selesai';
+
+    public const PROGRESS_PENDING = 'belum';
+
+    public const PROGRESS_MISSED = 'terlewat';
+
+    public const PROGRESS_CANCELLED = 'dibatalkan';
+
+    /** Label & warna teks tiap kelompok progres. */
+    public const PROGRESS_LABELS = [
+        self::PROGRESS_DONE => 'Selesai',
+        self::PROGRESS_PENDING => 'Belum dikerjakan',
+        self::PROGRESS_MISSED => 'Terlewat',
+        self::PROGRESS_CANCELLED => 'Dibatalkan',
+    ];
+
+    public const PROGRESS_CLASSES = [
+        self::PROGRESS_DONE => 'text-emerald-700 dark:text-emerald-400',
+        self::PROGRESS_PENDING => 'text-amber-700 dark:text-amber-400',
+        self::PROGRESS_MISSED => 'text-red-700 dark:text-red-400',
+        self::PROGRESS_CANCELLED => 'text-slate-500 dark:text-slate-400',
+    ];
+
     protected $fillable = [
         'task_date',
         'area_id',
@@ -149,6 +172,53 @@ class DailyTask extends Model
     public function scopeForAsm(Builder $query, int|string $asmId): void
     {
         $query->where($query->qualifyColumn('asm_id'), $asmId);
+    }
+
+    /**
+     * Kelompok progres untuk pemantauan master (Daily Task per Area):
+     * - selesai  : status selesai
+     * - belum    : berjalan, atau dijadwalkan dengan tanggal >= hari ini (WIB)
+     * - terlewat : dijadwalkan dengan tanggal < hari ini (WIB)
+     * - dibatalkan
+     * Satu aturan dengan progress() di bawah dan DailyTaskStatus::effective().
+     */
+    public function scopeProgress(Builder $query, string $progress): void
+    {
+        $today = self::today();
+        $status = $query->qualifyColumn('status');
+        $date = $query->qualifyColumn('task_date');
+        $scheduled = DailyTaskStatus::Dijadwalkan->value;
+
+        match ($progress) {
+            self::PROGRESS_DONE => $query->where($status, DailyTaskStatus::Selesai->value),
+            self::PROGRESS_PENDING => $query->where(fn (Builder $q) => $q
+                ->where($status, DailyTaskStatus::Berjalan->value)
+                ->orWhere(fn (Builder $w) => $w->where($status, $scheduled)->where($date, '>=', $today))),
+            self::PROGRESS_MISSED => $query->where($status, $scheduled)->where($date, '<', $today),
+            self::PROGRESS_CANCELLED => $query->where($status, DailyTaskStatus::Dibatalkan->value),
+            default => null,
+        };
+    }
+
+    /** progress: selesai / belum / terlewat / dibatalkan (dari status efektif, WIB). */
+    public function getProgressAttribute(): string
+    {
+        return match ($this->effective_status) {
+            DailyTaskStatus::Selesai => self::PROGRESS_DONE,
+            DailyTaskStatus::Terlewat => self::PROGRESS_MISSED,
+            DailyTaskStatus::Dibatalkan => self::PROGRESS_CANCELLED,
+            default => self::PROGRESS_PENDING,
+        };
+    }
+
+    public function getProgressLabelAttribute(): string
+    {
+        return self::PROGRESS_LABELS[$this->progress];
+    }
+
+    public function getProgressClassAttribute(): string
+    {
+        return self::PROGRESS_CLASSES[$this->progress];
     }
 
     /**

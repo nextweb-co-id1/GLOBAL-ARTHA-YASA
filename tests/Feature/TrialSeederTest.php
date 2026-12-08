@@ -6,6 +6,7 @@ use App\Models\Area;
 use App\Models\User;
 use Database\Seeders\TrialSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Crypt;
 use Tests\TestCase;
 
@@ -18,6 +19,9 @@ class TrialSeederTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // TrialSeeder menyimpan foto kunjungan placeholder: jangan tulis ke disk asli.
+        Storage::fake('local');
 
         // Buat akun master untuk testing
         $this->master = User::create([

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Database\Seeders\TrialSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PaginationTest extends TestCase
@@ -16,6 +17,9 @@ class PaginationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // TrialSeeder menyimpan foto kunjungan placeholder: jangan tulis ke disk asli.
+        Storage::fake('local');
 
         $this->master = User::create([
             'name' => 'Master',
