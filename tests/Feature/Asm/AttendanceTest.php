@@ -33,6 +33,12 @@ class AttendanceTest extends TestCase
         ]);
     }
 
+    /** Senin (hari kerja, config attendance.work_days) jam 00:00 WIB. */
+    private function workDay(): \Carbon\Carbon
+    {
+        return \Carbon\Carbon::parse('2026-12-14 00:00:00', 'Asia/Jakarta');
+    }
+
     protected function tearDown(): void
     {
         \Carbon\Carbon::setTestNow();
@@ -392,8 +398,9 @@ class AttendanceTest extends TestCase
         Storage::fake('public');
 
         // Sales absen masuk tepat 08:00 WIB (start_time default = 08:00, tolerance = 0)
-        // Seharusnya tepat waktu karena 08:00 tidak lebih besar dari 08:00
-        $testTime = today('Asia/Jakarta')->setTime(8, 0, 0);
+        // Seharusnya tepat waktu karena 08:00 tidak lebih besar dari 08:00.
+        // Hari kerja tetap (Senin), supaya tidak jadi "libur" bila test dijalankan hari Minggu.
+        $testTime = $this->workDay()->setTime(8, 0, 0);
         \Carbon\Carbon::setTestNow($testTime);
         \Carbon\CarbonImmutable::setTestNow($testTime);
 
@@ -417,6 +424,11 @@ class AttendanceTest extends TestCase
 
     public function test_sales_without_check_in_still_shown_as_belum_absen(): void
     {
+        // Hari kerja tetap (Senin) jam 07:00 WIB: belum absen, bukan libur.
+        $testTime = $this->workDay()->setTime(7, 0, 0);
+        \Carbon\Carbon::setTestNow($testTime);
+        \Carbon\CarbonImmutable::setTestNow($testTime);
+
         $response = $this->actingAs($this->asm)->get(route('asm.absensi.index'));
 
         $response->assertOk();
@@ -550,9 +562,10 @@ class AttendanceTest extends TestCase
 
     public function test_can_filter_by_status_terlambat(): void
     {
-        $testDate = today('Asia/Jakarta');
-        \Carbon\Carbon::setTestNow($testDate);
-        \Carbon\CarbonImmutable::setTestNow($testDate);
+        // Hari kerja tetap (Senin), supaya tidak jadi "libur" bila test dijalankan hari Minggu.
+        $testDate = $this->workDay();
+        \Carbon\Carbon::setTestNow($testDate->copy()->setTime(12, 0, 0));
+        \Carbon\CarbonImmutable::setTestNow($testDate->copy()->setTime(12, 0, 0));
         
         // Sales 1: terlambat (absen jam 09:00, lebih dari start_time 08:00)
         $lateTime = $testDate->copy()->setTime(9, 0, 0);

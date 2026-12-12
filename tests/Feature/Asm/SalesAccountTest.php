@@ -153,7 +153,10 @@ class SalesAccountTest extends TestCase
         $this->assertSame(['total' => 3, 'approved' => 1, 'pending' => 1, 'rejected' => 1], $response->viewData('stats'));
 
         $names = fn (array $q) => collect($this->actingAs($this->asm)->get(route('asm.sales-accounts.index', $q))->viewData('sales')->items())->pluck('name')->all();
-        $this->assertSame(['Sales Tunggu'], $names(['status' => 'pending']));
+        // Filter approval memakai parameter "approval"; "status" = aktif/nonaktif.
+        $this->assertSame(['Sales Tunggu'], $names(['approval' => 'pending']));
+        $this->assertSame(['Ditolak Satu', 'Sales Tunggu', 'Sales Saya'], $names(['status' => 'aktif']));
+        $this->assertSame([], $names(['status' => 'nonaktif']));
         $this->assertSame(['Sales Saya'], $names(['q' => 'saya']));
     }
 
@@ -162,7 +165,8 @@ class SalesAccountTest extends TestCase
         // Kosong.
         $this->actingAs($this->asm)->get(route('asm.sales-accounts.index'))->assertOk()
             ->assertSee('Belum ada akun sales.')
-            ->assertSee('Menampilkan 0 dari 0 akun');
+            ->assertDontSee('data-pagination', false)
+            ->assertViewHas('sales', fn ($p) => $p->total() === 0);
 
         // 17 akun: halaman 1 = 15 (No 1–15), halaman 2 = 2 (No 16–17).
         foreach (range(1, 17) as $i) {
@@ -175,7 +179,7 @@ class SalesAccountTest extends TestCase
         $page1 = $this->actingAs($this->asm)->get(route('asm.sales-accounts.index'))->assertOk();
         $this->assertInstanceOf(\Illuminate\Pagination\LengthAwarePaginator::class, $page1->viewData('sales'));
         $this->assertSame(15, $page1->viewData('sales')->count());
-        $page1->assertSee('Menampilkan 17 dari 17 akun')
+        $page1->assertSee('Menampilkan 1–15 dari 17 akun')
             ->assertSee(route('asm.sales-accounts.index', ['page' => 2]), false);
 
         $page2 = $this->actingAs($this->asm)->get(route('asm.sales-accounts.index', ['page' => 2]))->assertOk();
@@ -184,13 +188,13 @@ class SalesAccountTest extends TestCase
         $this->assertSame(['16', '17'], $no[1]);
 
         // Dengan filter: query string ikut ke link halaman berikutnya.
-        $filtered = $this->actingAs($this->asm)->get(route('asm.sales-accounts.index', ['status' => 'pending', 'area' => $this->kota->id]))->assertOk();
-        $filtered->assertSee('Menampilkan 17 dari 17 akun')->assertSee('Hapus filter');
-        $this->assertStringContainsString('status=pending', $filtered->viewData('sales')->url(2));
+        $filtered = $this->actingAs($this->asm)->get(route('asm.sales-accounts.index', ['approval' => 'pending', 'area' => $this->kota->id]))->assertOk();
+        $filtered->assertSee('Menampilkan 1–15 dari 17 akun')->assertSee('Hapus filter');
+        $this->assertStringContainsString('approval=pending', $filtered->viewData('sales')->url(2));
         $this->assertStringContainsString('area='.$this->kota->id, $filtered->viewData('sales')->url(2));
 
         // Filter tanpa hasil.
-        $this->actingAs($this->asm)->get(route('asm.sales-accounts.index', ['status' => 'rejected']))->assertOk()
+        $this->actingAs($this->asm)->get(route('asm.sales-accounts.index', ['approval' => 'rejected']))->assertOk()
             ->assertSee('Tidak ada akun yang cocok dengan filter.');
     }
 
