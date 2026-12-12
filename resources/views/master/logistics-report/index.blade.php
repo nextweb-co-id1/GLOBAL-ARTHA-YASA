@@ -96,13 +96,16 @@
             <form method="GET" action="{{ route('master.logistics-report.index') }}" role="search" aria-label="Filter periode dan area"
                   x-data="{
                       period: @js($filters['period']),
-                      submit() { this.$nextTick(() => this.$root.requestSubmit()); },
+                      submit() { 
+                          this.$nextTick(() => this.$root.requestSubmit()); 
+                      },
                       changePeriod() {
                           if (this.period !== 'custom') { this.submit(); return; }
                           this.$nextTick(() => this.$refs.dari?.focus());
                       },
                       changeDate() { if (this.$refs.dari.value && this.$refs.sampai.value) this.submit(); },
                   }"
+                  @change="submit()"
                   class="grid w-full grid-cols-1 gap-3 sm:w-auto sm:grid-cols-2 sm:items-end">
                 @foreach ($historyParams as $name => $value)
                     <input type="hidden" name="{{ $name }}" value="{{ $value }}">
@@ -125,8 +128,7 @@
                         name="area" 
                         :options="$areas->pluck('name', 'id')->prepend('Semua area', '')" 
                         :selected="(string) ($filters['area'] ?? '')"
-                        class="mt-1 w-full"
-                        x-on:searchable-select:change="submit()" />
+                        class="mt-1 w-full" />
                 </div>
 
                 {{-- Pilih tanggal: dari – sampai --}}
