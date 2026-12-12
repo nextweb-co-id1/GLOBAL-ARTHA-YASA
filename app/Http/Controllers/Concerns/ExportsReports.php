@@ -17,7 +17,9 @@ use App\Services\ConsignmentReportService;
 use App\Services\FieldReportService;
 use App\Services\MasterDashboardService;
 use App\Services\OrderReportService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -134,5 +136,121 @@ trait ExportsReports
             : new WarehouseStocksExport($service->warehouseStocks($filters));
 
         return Excel::download($export, $service->stocksFilename($filters));
+    }
+
+    // =========================================================================
+    // PDF EXPORTS
+    // =========================================================================
+
+    /** Unduh Lap. Order PDF sesuai filter (query string). */
+    public function ordersPdf(Request $request): Response
+    {
+        $service = app(OrderReportService::class);
+        $filters = $service->filters($request->query(), $this->reportScope($request));
+
+        $data = $filters['kind'] === 'per_item'
+            ? ['items' => $service->items($filters), 'kind' => 'per_item']
+            : ['orders' => $service->orders($filters), 'kind' => 'per_order'];
+
+        $data['filters'] = $filters;
+        $data['title'] = 'Laporan Order';
+
+        $pdf = Pdf::loadView('master.reports.pdf.orders', $data);
+        $pdf->setPaper('a4', 'landscape');
+
+        return $pdf->download(str_replace('.xlsx', '.pdf', $service->filename($filters)));
+    }
+
+    /** Unduh Lap. Piutang PDF. */
+    public function receivablesPdf(Request $request): Response
+    {
+        $service = app(ConsignmentReportService::class);
+        $filters = $service->filters($request->query(), $this->reportScope($request));
+
+        $data = $filters['kind'] === 'detail'
+            ? ['items' => $service->receivableDetail($filters), 'kind' => 'detail']
+            : ['items' => $service->receivableSummary($filters), 'kind' => 'ringkasan'];
+
+        $data['filters'] = $filters;
+        $data['info'] = $service->receivableInfo($filters);
+        $data['title'] = 'Laporan Piutang';
+
+        $pdf = Pdf::loadView('master.reports.pdf.receivables', $data);
+        $pdf->setPaper('a4', 'portrait');
+
+        return $pdf->download(str_replace('.xlsx', '.pdf', $service->receivableFilename($filters)));
+    }
+
+    /** Unduh Lap. Konsinyasi PDF. */
+    public function consignmentsPdf(Request $request): Response
+    {
+        $service = app(ConsignmentReportService::class);
+        $filters = $service->filters($request->query(), $this->reportScope($request));
+
+        $data = [
+            'items' => $service->consignmentItems($filters),
+            'filters' => $filters,
+            'title' => 'Laporan Konsinyasi',
+        ];
+
+        $pdf = Pdf::loadView('master.reports.pdf.consignments', $data);
+        $pdf->setPaper('a4', 'landscape');
+
+        return $pdf->download(str_replace('.xlsx', '.pdf', $service->consignmentFilename($filters)));
+    }
+
+    /** Unduh Lap. Tugas PDF. */
+    public function tasksPdf(Request $request): Response
+    {
+        $service = app(FieldReportService::class);
+        $filters = $service->filters($request->query(), $this->reportScope($request));
+
+        $data = [
+            'tasks' => $service->tasks($filters),
+            'filters' => $filters,
+            'title' => 'Laporan Tugas',
+        ];
+
+        $pdf = Pdf::loadView('master.reports.pdf.tasks', $data);
+        $pdf->setPaper('a4', 'landscape');
+
+        return $pdf->download(str_replace('.xlsx', '.pdf', $service->tasksFilename($filters)));
+    }
+
+    /** Unduh Lap. Visit PDF. */
+    public function visitsPdf(Request $request): Response
+    {
+        $service = app(FieldReportService::class);
+        $filters = $service->filters($request->query(), $this->reportScope($request));
+
+        $data = [
+            'visits' => $service->visits($filters),
+            'filters' => $filters,
+            'title' => 'Laporan Visit',
+        ];
+
+        $pdf = Pdf::loadView('master.reports.pdf.visits', $data);
+        $pdf->setPaper('a4', 'landscape');
+
+        return $pdf->download(str_replace('.xlsx', '.pdf', $service->visitsFilename($filters)));
+    }
+
+    /** Unduh Lap. Stok PDF. */
+    public function stocksPdf(Request $request): Response
+    {
+        $service = app(FieldReportService::class);
+        $filters = $service->filters($request->query(), $this->reportScope($request));
+
+        $data = $filters['kind'] === 'konsinyasi'
+            ? ['stocks' => $service->consignmentStocks($filters), 'kind' => 'konsinyasi']
+            : ['stocks' => $service->warehouseStocks($filters), 'kind' => 'gudang'];
+
+        $data['filters'] = $filters;
+        $data['title'] = 'Laporan Stok';
+
+        $pdf = Pdf::loadView('master.reports.pdf.stocks', $data);
+        $pdf->setPaper('a4', $filters['kind'] === 'konsinyasi' ? 'portrait' : 'landscape');
+
+        return $pdf->download(str_replace('.xlsx', '.pdf', $service->stocksFilename($filters)));
     }
 }

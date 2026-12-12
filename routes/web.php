@@ -138,8 +138,11 @@ Route::prefix('master')
         // Export Laporan: Lap. Order (Per order / Per item) sebagai .xlsx. Lap. Piutang menunggu modul Kasir.
         Route::get('/reports', [MasterReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/orders', [MasterReportController::class, 'orders'])->name('reports.orders');
+        Route::get('/reports/orders-pdf', [MasterReportController::class, 'ordersPdf'])->name('reports.orders-pdf');
         Route::get('/reports/receivables', [MasterReportController::class, 'receivables'])->name('reports.receivables');
+        Route::get('/reports/receivables-pdf', [MasterReportController::class, 'receivablesPdf'])->name('reports.receivables-pdf');
         Route::get('/reports/consignments', [MasterReportController::class, 'consignments'])->name('reports.consignments');
+        Route::get('/reports/consignments-pdf', [MasterReportController::class, 'consignmentsPdf'])->name('reports.consignments-pdf');
 
         // Message Box: percakapan tiket dengan ASM (polling, tanpa websocket).
         // Route statis (create, unread-count, attachments) didaftarkan sebelum {thread}; {thread} hanya angka.

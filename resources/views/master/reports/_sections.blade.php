@@ -104,10 +104,16 @@
 
         <div class="{{ $footer }}">
             <p class="{{ $hint }}">Omzet dihitung dari order terverifikasi. Nilai uang dalam Rupiah.</p>
-            <button type="submit" class="{{ $btnPrimary }}">
-                <x-icon name="arrow-down-tray" />
-                Unduh Excel
-            </button>
+            <div class="flex flex-wrap gap-2">
+                <button type="submit" class="{{ $btnPrimary }}">
+                    <x-icon name="arrow-down-tray" />
+                    Unduh Excel
+                </button>
+                <button type="submit" formaction="{{ route($routePrefix.'.orders-pdf') }}" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border-2 border-blue-800 px-5 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 sm:w-auto dark:border-blue-600 dark:text-blue-400 dark:hover:bg-blue-950 dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900">
+                    <x-icon name="document-text" />
+                    Unduh PDF
+                </button>
+            </div>
         </div>
     </form>
 </section>
@@ -163,10 +169,16 @@
 
         <div class="{{ $footer }}">
             <p class="{{ $hint }}">Hanya lapor terjual &amp; pembayaran tervalidasi. Nilai uang dalam Rupiah. Keterangan lengkap di sheet Info.</p>
-            <button type="submit" class="{{ $btnPrimary }}">
-                <x-icon name="arrow-down-tray" />
-                Unduh Excel
-            </button>
+            <div class="flex flex-wrap gap-2">
+                <button type="submit" class="{{ $btnPrimary }}">
+                    <x-icon name="arrow-down-tray" />
+                    Unduh Excel
+                </button>
+                <button type="submit" formaction="{{ route($routePrefix.'.receivables-pdf') }}" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border-2 border-blue-800 px-5 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 sm:w-auto dark:border-blue-600 dark:text-blue-400 dark:hover:bg-blue-950 dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900">
+                    <x-icon name="document-text" />
+                    Unduh PDF
+                </button>
+            </div>
         </div>
     </form>
 </section>
@@ -207,10 +219,16 @@
 
         <div class="{{ $footer }}">
             <p class="{{ $hint }}">Hanya dokumen tervalidasi. Nilai uang dalam Rupiah.</p>
-            <button type="submit" class="{{ $btnPrimary }}">
-                <x-icon name="arrow-down-tray" />
-                Unduh Excel
-            </button>
+            <div class="flex flex-wrap gap-2">
+                <button type="submit" class="{{ $btnPrimary }}">
+                    <x-icon name="arrow-down-tray" />
+                    Unduh Excel
+                </button>
+                <button type="submit" formaction="{{ route($routePrefix.'.consignments-pdf') }}" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border-2 border-blue-800 px-5 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 sm:w-auto dark:border-blue-600 dark:text-blue-400 dark:hover:bg-blue-950 dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900">
+                    <x-icon name="document-text" />
+                    Unduh PDF
+                </button>
+            </div>
         </div>
     </form>
 </section>
@@ -253,10 +271,18 @@
 
             <div class="{{ $footer }}">
                 <p class="{{ $hint }}">{{ $r['note'] }}</p>
-                <button type="submit" class="{{ $btnPrimary }}">
-                    <x-icon name="arrow-down-tray" />
-                    Unduh Excel
-                </button>
+                <div class="flex flex-wrap gap-2">
+                    <button type="submit" class="{{ $btnPrimary }}">
+                        <x-icon name="arrow-down-tray" />
+                        Unduh Excel
+                    </button>
+                    @if($r['key'] !== 'visit_map')
+                    <button type="submit" formaction="{{ route($routePrefix.'.'.$r['route'].'-pdf') }}" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border-2 border-blue-800 px-5 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 sm:w-auto dark:border-blue-600 dark:text-blue-400 dark:hover:bg-blue-950 dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900">
+                        <x-icon name="document-text" />
+                        Unduh PDF
+                    </button>
+                    @endif
+                </div>
             </div>
         </form>
     </section>
@@ -292,10 +318,16 @@
 
         <div class="{{ $footer }}">
             <p class="{{ $hint }}">Posisi stok saat ini (tanpa periode). Stok gudang hanya produk aktif yang disetujui.</p>
-            <button type="submit" class="{{ $btnPrimary }}">
-                <x-icon name="arrow-down-tray" />
-                Unduh Excel
-            </button>
+            <div class="flex flex-wrap gap-2">
+                <button type="submit" class="{{ $btnPrimary }}">
+                    <x-icon name="arrow-down-tray" />
+                    Unduh Excel
+                </button>
+                <button type="submit" formaction="{{ route($routePrefix.'.stocks-pdf') }}" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border-2 border-blue-800 px-5 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 sm:w-auto dark:border-blue-600 dark:text-blue-400 dark:hover:bg-blue-950 dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900">
+                    <x-icon name="document-text" />
+                    Unduh PDF
+                </button>
+            </div>
         </div>
     </form>
 </section>
