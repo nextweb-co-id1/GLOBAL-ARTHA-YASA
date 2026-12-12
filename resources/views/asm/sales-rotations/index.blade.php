@@ -142,33 +142,38 @@
         {{-- Kartu utama --}}
         <section aria-label="Daftar rotasi" class="{{ $card }} mt-6 p-4 sm:p-6">
             <x-filter-bar :action="route('asm.sales-rotations.index')" label="Filter rotasi"
-                          grid="md:grid-cols-2 lg:grid-cols-5"
+                          grid="md:grid-cols-2 lg:grid-cols-4"
                           :active="$hasFilters"
                           :summary="'Menampilkan '.$num($rotations->total()).' dari '.$num($totalRotations).' rotasi'">
-                <x-filter-search class="md:col-span-2" name="q" :value="$filters['q']" placeholder="Cari nama sales atau area..." />
-                <div class="min-w-0">
-                    <x-input-label for="filter-area" value="Area" />
-                    <x-select-input id="filter-area" name="area" class="mt-1.5 block h-11 w-full">
-                        <option value="">Semua</option>
-                        @foreach ($areaOptions as $area)
-                            <option value="{{ $area->id }}" @selected($filters['area'] === (string) $area->id)>{{ $area->name }}</option>
-                        @endforeach
-                    </x-select-input>
-                </div>
+                <x-filter-search name="q" :value="$filters['q']" placeholder="Nama sales atau username" />
                 <div class="min-w-0">
                     <x-input-label for="filter-sales" value="Sales" />
-                    <x-select-input id="filter-sales" name="sales" class="mt-1.5 block h-11 w-full">
-                        <option value="">Semua</option>
-                        @foreach ($salesOptions as $s)
-                            <option value="{{ $s->id }}" @selected($filters['sales'] === (string) $s->id)>{{ $s->name }}</option>
-                        @endforeach
-                    </x-select-input>
+                    <x-searchable-select
+                        id="filter-sales"
+                        name="sales"
+                        :selected="$filters['sales']"
+                        :options="$salesOptions->pluck('name', 'id')->prepend('Semua sales', '')->all()"
+                        placeholder="Semua sales"
+                        empty-text="Tidak ada sales"
+                        class="mt-1.5"
+                    />
+                </div>
+                <div class="min-w-0">
+                    <x-input-label for="filter-area" value="Area" />
+                    <x-searchable-select
+                        id="filter-area"
+                        name="area"
+                        :selected="$filters['area']"
+                        :options="$areaOptions->pluck('name', 'id')->prepend('Semua area', '')->all()"
+                        placeholder="Semua area"
+                        empty-text="Tidak ada area"
+                        class="mt-1.5"
+                    />
                 </div>
                 <div class="min-w-0">
                     <x-input-label for="filter-status" value="Status" />
                     <x-select-input id="filter-status" name="status" class="mt-1.5 block h-11 w-full">
-                        <option value="">Berjalan &amp; terjadwal</option>
-                        <option value="semua" @selected($filters['status'] === 'semua')>Semua</option>
+                        <option value="">Berjalan &amp; Terjadwal</option>
                         <option value="berjalan" @selected($filters['status'] === 'berjalan')>Berjalan</option>
                         <option value="terjadwal" @selected($filters['status'] === 'terjadwal')>Terjadwal</option>
                         <option value="selesai" @selected($filters['status'] === 'selesai')>Selesai</option>
@@ -277,7 +282,7 @@
 
                 @if ($rotations->hasPages())
                     <div class="-mx-4 mt-6 border-t border-slate-200 px-4 pt-4 sm:-mx-6 sm:px-6 dark:border-slate-800">
-                        {{ $rotations->onEachSide(1)->links('pagination.master') }}
+                        {{ $rotations->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'rotasi']) }}
                     </div>
                 @endif
             @endif

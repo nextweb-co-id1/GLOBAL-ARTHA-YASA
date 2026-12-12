@@ -32,7 +32,11 @@ class SalesRotationController extends Controller
     public const PER_PAGE = 15;
 
     /** Nilai filter status di query string. Kosong = berjalan + terjadwal. */
-    public const STATUS_FILTERS = ['semua', SalesAreaRotation::STATUS_RUNNING, SalesAreaRotation::STATUS_SCHEDULED, SalesAreaRotation::STATUS_FINISHED];
+    public const STATUS_FILTERS = [
+        'berjalan' => SalesAreaRotation::STATUS_RUNNING,
+        'terjadwal' => SalesAreaRotation::STATUS_SCHEDULED,
+        'selesai' => SalesAreaRotation::STATUS_FINISHED,
+    ];
 
     public const NO_AREA_MESSAGE = 'Anda belum ditugaskan ke area mana pun. Hubungi Master.';
 
@@ -64,9 +68,9 @@ class SalesRotationController extends Controller
             ->when($filters['area'] !== '', fn (Builder $q) => $q->where('sales_area_rotations.area_id', $filters['area']))
             ->when($filters['sales'] !== '', fn (Builder $q) => $q->where('sales_area_rotations.sales_id', $filters['sales']))
             ->when($filters['status'] === '', fn (Builder $q) => $q->where(fn (Builder $w) => $w->running()->orWhere(fn (Builder $s) => $s->scheduled())))
-            ->when($filters['status'] === SalesAreaRotation::STATUS_RUNNING, fn (Builder $q) => $q->running())
-            ->when($filters['status'] === SalesAreaRotation::STATUS_SCHEDULED, fn (Builder $q) => $q->scheduled())
-            ->when($filters['status'] === SalesAreaRotation::STATUS_FINISHED, fn (Builder $q) => $q->finished())
+            ->when($filters['status'] === 'berjalan', fn (Builder $q) => $q->running())
+            ->when($filters['status'] === 'terjadwal', fn (Builder $q) => $q->scheduled())
+            ->when($filters['status'] === 'selesai', fn (Builder $q) => $q->finished())
             ->orderByStatus()
             ->orderBy('s.name')
             ->orderBy('sales_area_rotations.start_date')
@@ -258,7 +262,7 @@ class SalesRotationController extends Controller
             'q'      => mb_substr($get('q'), 0, 100),
             'area'   => ctype_digit($area) && $areaOptions->contains('id', (int) $area) ? $area : '',
             'sales'  => ctype_digit($sales) && $salesOptions->contains('id', (int) $sales) ? $sales : '',
-            'status' => in_array($status, self::STATUS_FILTERS, true) ? $status : '',
+            'status' => array_key_exists($status, self::STATUS_FILTERS) ? $status : '',
         ];
     }
 }

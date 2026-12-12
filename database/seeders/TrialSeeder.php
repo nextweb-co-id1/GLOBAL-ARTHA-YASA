@@ -21,6 +21,7 @@ use App\Models\AsmAreaRotation;
 use App\Models\Attendance;
 use App\Models\DailyTask;
 use App\Models\Outlet;
+use App\Models\SalesAreaRotation;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitPhoto;
@@ -60,6 +61,7 @@ class TrialSeeder extends Seeder
         $this->seedMasterProducts();
         $this->seedMasterAsmRotations();
         $this->seedAsmSalesAccounts(); // Sales untuk ASM (campuran status)
+        $this->seedAsmSalesRotations(); // Rotasi sales untuk ASM
         $this->seedTrialSalesUsers(); // sebelum lokasi live supaya Sales trial ikut dapat titik live
         $this->seedMasterLiveLocations();
         $this->seedMasterOutlets();
@@ -1507,5 +1509,103 @@ class TrialSeeder extends Seeder
         }
 
         $this->command->info("   ✓ Dibuat {$count} akun Sales untuk asm (Suwanto)");
+    }
+
+    /**
+     * Rotasi sales untuk testing halaman /asm/sales-rotations.
+     * Dibuat untuk ASM "asm" (Suwanto), campuran status (berjalan, terjadwal, selesai).
+     */
+    private function seedAsmSalesRotations(): void
+    {
+        $this->newLine();
+        $this->info('🔄 Seeding rotasi sales untuk ASM (halaman Rotasi Area Sales ASM)...');
+
+        // Cari user asm (Suwanto)
+        $asm = User::where('username', 'asm')->first();
+        if (!$asm) {
+            $this->warn('⚠  User asm tidak ditemukan, skip seeding sales rotations');
+            return;
+        }
+
+        // Sales milik ASM ini
+        $sales = User::where('role', User::ROLE_SALES)
+            ->where('asm_id', $asm->id)
+            ->where('is_active', true)
+            ->where('approval_status', User::APPROVAL_APPROVED)
+            ->get(['id', 'name']);
+
+        if ($sales->count() < 3) {
+            $this->warn('⚠  Tidak cukup sales untuk asm, skip seeding sales rotations');
+            return;
+        }
+
+        // Area ASM
+        $areas = Area::whereIn('name', ['Mojokerto Kota', 'Mojokerto Kabupaten', 'Jombang'])->get();
+        if ($areas->isEmpty()) {
+            $this->warn('⚠  Area untuk asm tidak ditemukan');
+            return;
+        }
+
+        // Hapus rotasi trial yang ada (berdasarkan pattern username)
+        SalesAreaRotation::whereIn('sales_id', $sales->pluck('id'))
+            ->where(function ($q) {
+                $q->where('notes', 'LIKE', '%[TRIAL]%')
+                  ->orWhereNull('notes');
+            })
+            ->delete();
+
+        $rotations = [];
+        $today = now()->startOfDay();
+
+        // Berjalan (3 rotasi): dimulai kemarin atau lebih lama, belum selesai
+        for ($i = 0; $i < min(3, $sales->count()); $i++) {
+            $rotations[] = [
+                'sales_id' => $sales[$i]->id,
+                'area_id' => $areas->random()->id,
+                'start_date' => $today->copy()->subDays(rand(10, 60))->toDateString(),
+                'end_date' => null,
+                'notes' => '[TRIAL] Rotasi berjalan untuk testing',
+                'created_by' => $asm->id,
+                'created_at' => $today->copy()->subDays(rand(10, 60)),
+            ];
+        }
+
+        // Terjadwal (3 rotasi): dimulai besok atau lebih
+        for ($i = 0; $i < min(3, $sales->count()); $i++) {
+            $startDays = rand(1, 30);
+            $rotations[] = [
+                'sales_id' => $sales[$i]->id,
+                'area_id' => $areas->random()->id,
+                'start_date' => $today->copy()->addDays($startDays)->toDateString(),
+                'end_date' => $today->copy()->addDays($startDays + rand(30, 90))->toDateString(),
+                'notes' => '[TRIAL] Rotasi terjadwal untuk testing',
+                'created_by' => $asm->id,
+                'created_at' => $today->copy()->subDays(rand(1, 10)),
+            ];
+        }
+
+        // Selesai (10 rotasi): sudah berakhir
+        for ($i = 0; $i < min(10, $sales->count()); $i++) {
+            $endDays = rand(1, 90);
+            $startDays = $endDays + rand(30, 60);
+            $rotations[] = [
+                'sales_id' => $sales->random()->id,
+                'area_id' => $areas->random()->id,
+                'start_date' => $today->copy()->subDays($startDays)->toDateString(),
+                'end_date' => $today->copy()->subDays($endDays)->toDateString(),
+                'notes' => '[TRIAL] Rotasi selesai untuk testing',
+                'created_by' => $asm->id,
+                'ended_by' => $asm->id,
+                'created_at' => $today->copy()->subDays($startDays),
+            ];
+        }
+
+        $count = 0;
+        foreach ($rotations as $data) {
+            SalesAreaRotation::create($data);
+            $count++;
+        }
+
+        $this->info("   ✓ Dibuat {$count} rotasi sales untuk asm (Suwanto)");
     }
 }
