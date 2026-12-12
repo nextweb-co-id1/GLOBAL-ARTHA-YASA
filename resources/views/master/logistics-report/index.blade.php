@@ -126,7 +126,7 @@
                         :options="$areas->pluck('name', 'id')->prepend('Semua area', '')" 
                         :selected="(string) ($filters['area'] ?? '')"
                         class="mt-1 w-full"
-                        x-on:change="submit()" />
+                        x-on:searchable-select:change="submit()" />
                 </div>
 
                 {{-- Pilih tanggal: dari – sampai --}}
