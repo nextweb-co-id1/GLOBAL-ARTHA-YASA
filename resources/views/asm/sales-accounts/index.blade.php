@@ -69,8 +69,8 @@
         {{-- Kartu utama --}}
         <section aria-label="Daftar akun sales" class="{{ $card }} p-4 sm:p-6">
             <x-filter-bar :action="route('asm.sales-accounts.index')" label="Filter akun sales"
-                          :active="$hasFilters">
-                <x-filter-search class="md:col-span-2" name="q" :value="$filters['q']" placeholder="Nama, username, atau no HP" />
+                          :active="$hasFilters" grid="md:grid-cols-2 lg:grid-cols-4">
+                <x-filter-search name="q" :value="$filters['q']" placeholder="Nama, username, atau no HP" />
                 <div class="min-w-0">
                     <x-input-label for="filter-area" value="Area" />
                     <x-searchable-select
