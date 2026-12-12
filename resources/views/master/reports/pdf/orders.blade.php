@@ -48,15 +48,15 @@
             <tbody>
                 @foreach($orders as $order)
                 <tr>
-                    <td class="number">{{ $order->created_at->timezone('Asia/Jakarta')->format('d/m/Y') }}</td>
+                    <td class="number">{{ $order->created_at }}</td>
                     <td class="number">{{ $order->number }}</td>
-                    <td>{{ $order->outlet?->name ?? '-' }}</td>
-                    <td>{{ $order->outlet?->area?->name ?? '-' }}</td>
+                    <td>{{ $order->outlet_name ?? '-' }}</td>
+                    <td>{{ $order->area_name ?? '-' }}</td>
                     <td class="text-right number">{{ $order->items_count }}</td>
                     <td class="text-right number">{{ number_format($order->subtotal_amount, 0, ',', '.') }}</td>
-                    <td>{{ $order->creator?->name ?? '-' }}</td>
-                    <td>{{ $order->status->label() }}</td>
-                    <td style="font-size: 7pt;">{{ Str::limit($order->notes, 50) }}</td>
+                    <td>{{ $order->creator_name ?? '-' }}</td>
+                    <td>{{ $order->status_label }}</td>
+                    <td style="font-size: 7pt;">{{ Str::limit($order->notes ?? '', 50) }}</td>
                 </tr>
                 @endforeach
             </tbody>

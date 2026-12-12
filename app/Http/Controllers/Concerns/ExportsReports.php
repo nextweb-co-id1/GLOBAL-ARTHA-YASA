@@ -148,9 +148,13 @@ trait ExportsReports
         $service = app(OrderReportService::class);
         $filters = $service->filters($request->query(), $this->reportScope($request));
 
-        $data = $filters['kind'] === 'per_item'
-            ? ['items' => $service->items($filters), 'kind' => 'per_item']
-            : ['orders' => $service->orders($filters), 'kind' => 'per_order'];
+        if ($filters['kind'] === 'per_item') {
+            $items = $service->items($filters)->get();
+            $data = ['items' => $items, 'kind' => 'per_item'];
+        } else {
+            $orders = $service->orders($filters)->get();
+            $data = ['orders' => $orders, 'kind' => 'per_order'];
+        }
 
         $data['filters'] = $filters;
         $data['title'] = 'Laporan Order';
@@ -167,9 +171,13 @@ trait ExportsReports
         $service = app(ConsignmentReportService::class);
         $filters = $service->filters($request->query(), $this->reportScope($request));
 
-        $data = $filters['kind'] === 'detail'
-            ? ['items' => $service->receivableDetail($filters), 'kind' => 'detail']
-            : ['items' => $service->receivableSummary($filters), 'kind' => 'ringkasan'];
+        if ($filters['kind'] === 'detail') {
+            $items = $service->receivableDetail($filters)->get();
+            $data = ['items' => $items, 'kind' => 'detail'];
+        } else {
+            $items = $service->receivableSummary($filters)->get();
+            $data = ['items' => $items, 'kind' => 'ringkasan'];
+        }
 
         $data['filters'] = $filters;
         $data['info'] = $service->receivableInfo($filters);
@@ -188,7 +196,7 @@ trait ExportsReports
         $filters = $service->filters($request->query(), $this->reportScope($request));
 
         $data = [
-            'items' => $service->consignmentItems($filters),
+            'items' => $service->consignmentItems($filters)->get(),
             'filters' => $filters,
             'title' => 'Laporan Konsinyasi',
         ];
@@ -206,7 +214,7 @@ trait ExportsReports
         $filters = $service->filters($request->query(), $this->reportScope($request));
 
         $data = [
-            'tasks' => $service->tasks($filters),
+            'tasks' => $service->tasks($filters)->get(),
             'filters' => $filters,
             'title' => 'Laporan Tugas',
         ];
@@ -224,7 +232,7 @@ trait ExportsReports
         $filters = $service->filters($request->query(), $this->reportScope($request));
 
         $data = [
-            'visits' => $service->visits($filters),
+            'visits' => $service->visits($filters)->get(),
             'filters' => $filters,
             'title' => 'Laporan Visit',
         ];
@@ -241,9 +249,13 @@ trait ExportsReports
         $service = app(FieldReportService::class);
         $filters = $service->filters($request->query(), $this->reportScope($request));
 
-        $data = $filters['kind'] === 'konsinyasi'
-            ? ['stocks' => $service->consignmentStocks($filters), 'kind' => 'konsinyasi']
-            : ['stocks' => $service->warehouseStocks($filters), 'kind' => 'gudang'];
+        if ($filters['kind'] === 'konsinyasi') {
+            $stocks = $service->consignmentStocks($filters)->get();
+            $data = ['stocks' => $stocks, 'kind' => 'konsinyasi'];
+        } else {
+            $stocks = $service->warehouseStocks($filters)->get();
+            $data = ['stocks' => $stocks, 'kind' => 'gudang'];
+        }
 
         $data['filters'] = $filters;
         $data['title'] = 'Laporan Stok';
