@@ -52,12 +52,13 @@
             @include('master.messages._filters', ['action' => route('master.messages.show', $thread)])
         </div>
 
-        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
-            <div class="hidden lg:block">
+        {{-- Desktop: tinggi mengisi layar di bawah topbar (4rem); daftar & isi percakapan di-scroll sendiri. --}}
+        <div class="grid grid-cols-1 items-start gap-6 lg:h-[calc(100dvh-6rem)] lg:min-h-[28rem] lg:scroll-mt-20 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:items-stretch" id="message-box">
+            <div class="hidden lg:block lg:h-full lg:min-h-0">
                 @include('master.messages._list', ['activeId' => $thread->id])
             </div>
 
-            <section aria-labelledby="thread-title" class="{{ $card }} min-w-0"
+            <section aria-labelledby="thread-title" class="{{ $card }} flex min-w-0 flex-col lg:h-full lg:min-h-0"
                      x-data="{
                         dialog: false,
                         mode: 'image',
@@ -96,7 +97,19 @@
                             if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
                             else if (! e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
                         },
+                        // Desktop: area pesan punya scroll sendiri; mobile: halaman yang di-scroll.
+                        ownScroll() {
+                            const s = this.$refs.scroller;
+                            return s && getComputedStyle(s).overflowY === 'auto' ? s : null;
+                        },
+                        nearBottom() {
+                            const s = this.ownScroll();
+                            return s ? s.scrollTop + s.clientHeight >= s.scrollHeight - 160
+                                     : window.innerHeight + window.scrollY >= document.body.scrollHeight - 200;
+                        },
                         scrollToLatest(smooth = false) {
+                            const s = this.ownScroll();
+                            if (s) { s.scrollTo({ top: s.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); return; }
                             const end = document.getElementById('pesan-terbaru');
                             if (end) end.scrollIntoView({ block: 'end', behavior: smooth ? 'smooth' : 'auto' });
                         },
@@ -119,7 +132,7 @@
                                 .then(data => {
                                     const list = this.$refs.list;
                                     if (! data || ! Array.isArray(data.messages) || ! list) return;
-                                    const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 200;
+                                    const nearBottom = this.nearBottom();
                                     data.messages.forEach(m => {
                                         if (m.id <= this.lastId) return;
                                         if (m.day !== this.lastDay) {
@@ -157,7 +170,7 @@
                      x-on:keydown.escape.window="close()">
 
                 {{-- Kepala percakapan --}}
-                <div class="border-b border-slate-200 px-4 py-4 sm:px-5 dark:border-slate-800">
+                <div class="shrink-0 border-b border-slate-200 px-4 py-4 sm:px-5 dark:border-slate-800">
                     <a href="{{ $backUrl }}" class="{{ $link }} mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm lg:hidden">
                         <span aria-hidden="true">&larr;</span> Kembali ke daftar
                     </a>
@@ -215,7 +228,8 @@
                     </dl>
                 </div>
 
-                {{-- Pesan --}}
+                {{-- Pesan (desktop: di-scroll sendiri) --}}
+                <div x-ref="scroller" class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain" data-testid="message-scroller">
                 <ol x-ref="list" class="space-y-4 px-4 py-5 sm:px-5" aria-live="polite" aria-label="Pesan" data-testid="message-list">
                     @php $prevDay = null; @endphp
                     @foreach ($messages as $message)
@@ -231,10 +245,11 @@
                         @include('master.messages._message', ['message' => $message, 'thread' => $thread, 'viewer' => $viewer])
                     @endforeach
                 </ol>
-                <div id="pesan-terbaru" class="scroll-mb-40 lg:scroll-mb-56"></div>
+                <div id="pesan-terbaru" class="scroll-mb-40 lg:scroll-mb-0"></div>
+                </div>
 
-                {{-- Balas (lengket di bawah kartu pada desktop) --}}
-                <div class="rounded-b-xl border-t border-slate-200 bg-white px-4 py-4 sm:px-5 lg:sticky lg:bottom-0 lg:z-10 dark:border-slate-800 dark:bg-slate-900">
+                {{-- Balas (desktop: selalu di bawah kolom, di luar area scroll) --}}
+                <div class="shrink-0 rounded-b-xl border-t border-slate-200 bg-white px-4 py-4 sm:px-5 dark:border-slate-800 dark:bg-slate-900">
                     @if ($canReply)
                         <form method="POST" action="{{ route('master.messages.reply', [$thread] + $listQuery) }}" enctype="multipart/form-data" novalidate
                               x-data="{ sending: false, text: @js(old('body', '')), files: 0 }"

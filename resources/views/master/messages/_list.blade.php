@@ -1,6 +1,7 @@
 {{--
     Daftar percakapan (kolom kiri). Urut pesan terakhir terbaru; percakapan belum dibaca ditebalkan,
-    jumlah pesan belum dibaca berupa teks kecil berwarna (tanpa badge). Pagination global.
+    jumlah pesan belum dibaca berupa teks kecil berwarna (tanpa badge). Pagination global versi ringkas.
+    Desktop (lg): kolom setinggi wadah; daftar di-scroll sendiri, pagination tetap terlihat di bawah.
     Variabel: $threads (paginator), $filters, $listQuery, $unreadTotal, $viewer, $activeId (?int).
 --}}
 @php
@@ -12,8 +13,8 @@
     $activeId ??= null;
 @endphp
 
-<section aria-labelledby="thread-list-title" class="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-    <div class="flex items-baseline justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-5 dark:border-slate-800">
+<section aria-labelledby="thread-list-title" class="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm lg:h-full lg:min-h-0 dark:border-slate-800 dark:bg-slate-900">
+    <div class="flex shrink-0 items-baseline justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-5 dark:border-slate-800">
         <h2 id="thread-list-title" class="text-base font-semibold text-slate-900 dark:text-slate-100">Percakapan</h2>
         <p class="text-sm font-semibold tabular-nums {{ $unreadTotal > 0 ? 'text-red-700 dark:text-red-400' : $muted }}" data-testid="unread-total">
             {{ $unreadTotal > 0 ? $num($unreadTotal).' belum dibaca' : 'Semua sudah dibaca' }}
@@ -21,7 +22,7 @@
     </div>
 
     @if ($threads->isEmpty())
-        <div class="px-4 py-12 text-center">
+        <div class="px-4 py-12 text-center lg:flex-1">
             @if (MessageInboxService::hasFilters($filters))
                 <p class="text-sm font-medium text-slate-900 dark:text-slate-100">Tidak ada percakapan yang cocok.</p>
                 <p class="mt-1 text-sm {{ $muted }}">Ubah atau hapus filter.</p>
@@ -31,7 +32,7 @@
             @endif
         </div>
     @else
-        <ul class="divide-y divide-slate-100 dark:divide-slate-800" data-testid="thread-list">
+        <ul class="divide-y divide-slate-100 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain dark:divide-slate-800" data-testid="thread-list">
             @foreach ($threads as $item)
                 @php
                     $unreadCount = (int) ($item->unread_count ?? 0);
@@ -76,8 +77,9 @@
             @endforeach
         </ul>
 
-        <div class="border-t border-slate-200 px-4 py-4 sm:px-5 dark:border-slate-800">
-            {{ $threads->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'percakapan']) }}
+        {{-- Di luar area scroll: selalu terlihat di bawah kolom. --}}
+        <div class="shrink-0 rounded-b-xl border-t border-slate-200 bg-white px-4 py-3 sm:px-5 dark:border-slate-800 dark:bg-slate-900" data-testid="thread-pagination">
+            {{ $threads->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'percakapan', 'compact' => true]) }}
         </div>
     @endif
 </section>

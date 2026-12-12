@@ -160,6 +160,50 @@ class MessageBoxPageTest extends TestCase
             ->assertSee(e(route('master.messages.index', ['status' => 'selesai'])), false); // tombol kembali
     }
 
+    public function test_compact_pagination_in_thread_list_keeps_filters(): void
+    {
+        foreach (range(1, 25) as $n) {
+            $this->thread("Topik {$n}", null, 'revisi_laporan');
+            $this->travel(1)->minutes();
+        }
+        $this->thread('Kategori lain', null, 'lainnya');
+
+        $section = function (string $html): string {
+            $part = explode('data-testid="thread-pagination"', $html)[1] ?? '';
+
+            return explode('</section>', $part)[0];
+        };
+        $q = ['kategori' => 'revisi_laporan', 'status' => 'terbuka'];
+
+        // Halaman 1: ringkas, "Hal 1 dari 3", sebelumnya nonaktif, berikutnya -> halaman 2 dengan filter.
+        $html = $section($this->actingAs($this->master)->get(route('master.messages.index', $q))->assertOk()->getContent());
+        $this->assertStringContainsString('data-pagination-compact', $html);
+        $this->assertStringContainsString('Hal 1 dari 3', $html);
+        $this->assertStringContainsString('1–10 dari 25', $html);
+        $this->assertStringNotContainsString('data-pagination-wide', $html); // tanpa deretan nomor halaman
+        $this->assertStringNotContainsString('Ke halaman', $html);
+        $this->assertMatchesRegularExpression('/<span[^>]*aria-disabled="true"[^>]*aria-label="Sebelumnya"/', $html);
+        $next = e(route('master.messages.index', $q + ['page' => 2]));
+        $this->assertMatchesRegularExpression('/<a href="'.preg_quote($next, '/').'" rel="next"[^>]*aria-label="Berikutnya"/', $html);
+
+        // Halaman 2: sebelumnya -> halaman 1, berikutnya -> halaman 3, filter terbawa.
+        $html = $section($this->actingAs($this->master)->get(route('master.messages.index', $q + ['page' => 2]))->getContent());
+        $this->assertStringContainsString('Hal 2 dari 3', $html);
+        $this->assertStringContainsString('11–20 dari 25', $html);
+        $this->assertStringContainsString('href="'.e(route('master.messages.index', $q + ['page' => 1])).'" rel="prev"', $html);
+        $this->assertStringContainsString('href="'.e(route('master.messages.index', $q + ['page' => 3])).'" rel="next"', $html);
+
+        // Di halaman percakapan, link halaman tetap di percakapan yang terbuka (filter terbawa).
+        $thread = MessageThread::where('subject', 'Topik 1')->firstOrFail();
+        $html = $section($this->actingAs($this->master)->get(route('master.messages.show', [$thread] + $q))->getContent());
+        $this->assertStringContainsString('href="'.e(route('master.messages.show', [$thread] + $q + ['page' => 2])).'" rel="next"', $html);
+
+        // Halaman terakhir: berikutnya nonaktif.
+        $html = $section($this->actingAs($this->master)->get(route('master.messages.index', $q + ['page' => 3]))->getContent());
+        $this->assertStringContainsString('Hal 3 dari 3', $html);
+        $this->assertMatchesRegularExpression('/<span[^>]*aria-disabled="true"[^>]*aria-label="Berikutnya"/', $html);
+    }
+
     public function test_list_row_content_and_relative_time(): void
     {
         $thread = $this->thread('Koreksi alamat');

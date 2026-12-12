@@ -121,6 +121,22 @@ class PaginationTest extends TestCase
         $response->assertSee('pengguna');
     }
 
+    public function test_pagination_responds_to_container_width_by_default(): void
+    {
+        $html = $this->actingAs($this->master)->get(route('master.users.index'))->assertOk()->content();
+
+        // Otomatis: wadah pakai @container; versi lebar (info lengkap + nomor halaman) muncul di wadah >= 40rem
+        // (2 halaman = deretan pendek), versi ringkas di wadah sempit. Tidak dipaksa ringkas.
+        $this->assertStringContainsString('class="@container"', $html);
+        $this->assertStringNotContainsString('data-pagination-compact', $html);
+        $this->assertMatchesRegularExpression('/class="hidden [^"]*@\[40rem\]:flex"[^>]*data-pagination-wide/', $html);
+        $this->assertMatchesRegularExpression('/class="flex @\[40rem\]:hidden[^"]*"[^>]*data-pagination-narrow/', $html);
+        $this->assertStringContainsString('Menampilkan 1–15 dari 17 pengguna', $html);
+        $this->assertStringContainsString('aria-label="Ke halaman 2"', $html);
+        $this->assertStringContainsString('1–15 dari 17', $html);
+        $this->assertStringContainsString('aria-label="Berikutnya"', $html);
+    }
+
     public function test_pagination_mobile_shows_page_indicator(): void
     {
         $response = $this->actingAs($this->master)->get(route('master.users.index'));

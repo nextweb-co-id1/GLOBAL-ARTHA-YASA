@@ -1,5 +1,8 @@
 import defaultTheme from 'tailwindcss/defaultTheme';
 import forms from '@tailwindcss/forms';
+// Container queries (@container, @[40rem]:...) untuk komponen yang responsif terhadap lebar wadahnya,
+// mis. pagination global (resources/views/vendor/pagination/app.blade.php). Bawaan di Tailwind v4.
+import containerQueries from '@tailwindcss/container-queries';
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -24,5 +27,5 @@ export default {
         },
     },
 
-    plugins: [forms],
+    plugins: [forms, containerQueries],
 };
