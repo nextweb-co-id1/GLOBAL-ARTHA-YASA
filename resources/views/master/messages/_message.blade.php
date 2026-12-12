@@ -23,10 +23,13 @@
             <span class="tabular-nums">· {{ $time }}</span>
         </p>
         <div class="rounded-lg border px-4 py-3 text-sm text-slate-900 dark:text-slate-100 {{ $bubble }}">
-            <p class="whitespace-pre-line break-words">{{ \App\Support\Linkify::html($message->body) }}</p>
+            {{-- Isi di-escape (Linkify meng-escape dulu); baris baru dipertahankan lewat whitespace-pre-line. --}}
+            @if (trim((string) $message->body) !== '')
+                <p class="whitespace-pre-line break-words">{{ \App\Support\Linkify::html($message->body) }}</p>
+            @endif
 
             @if ($message->attachments->isNotEmpty())
-                <ul class="mt-3 flex flex-wrap gap-2" aria-label="Lampiran">
+                <ul @class(['flex flex-wrap gap-2', 'mt-3' => trim((string) $message->body) !== '']) aria-label="Lampiran">
                     @foreach ($message->attachments as $file)
                         @php $url = route($attachmentRoute ?? 'master.messages.attachments', $file); @endphp
                         <li class="min-w-0">

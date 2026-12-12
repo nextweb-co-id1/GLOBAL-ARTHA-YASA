@@ -1,5 +1,5 @@
 {{--
-    Pesan Baru (Master -> satu ASM aktif). Prefill lewat query (mis. dari halaman Approval):
+    Pesan Baru (Master -> satu ASM aktif; Sales aktif juga bisa dipilih untuk menu Pesan panel Sales). Prefill lewat query (mis. dari halaman Approval):
     asm_id, category, subject, related_type (alias), related_id.
 --}}
 @php
@@ -11,6 +11,11 @@
     $selectedCategory = (string) old('category', $prefill['category']);
     $relatedType = old('related_type', $prefill['related_type']);
     $relatedId = old('related_id', $prefill['related_id']);
+    $maxBody = \App\Models\Message::MAX_BODY;
+    // Penerima aktif saja, dikelompokkan per role (ASM dulu). Label: nama · area.
+    $recipientOptions = $recipients->groupBy('role')
+        ->map(fn ($group) => $group->mapWithKeys(fn ($r) => [$r['id'] => $r['name'].($r['area'] ? ' · '.$r['area'] : '')])->all())
+        ->all();
 @endphp
 
 <x-master-layout title="Pesan Baru" :breadcrumbs="[
@@ -28,7 +33,7 @@
 
         <form method="POST" action="{{ route('master.messages.store') }}" enctype="multipart/form-data" novalidate
               x-data="{ submitting: false, body: @js(old('body', '')) }"
-              x-on:submit="submitting = true" x-on:pageshow.window="submitting = false"
+              x-on:submit="if (submitting) { $event.preventDefault(); return; } submitting = true" x-on:pageshow.window="submitting = false"
               class="{{ $card }}">
             @csrf
             <div class="{{ $cardHeader }}">
@@ -54,12 +59,8 @@
 
                 <div class="min-w-0">
                     <x-input-label for="asm_id" value="Kepada" />
-                    <x-select-input id="asm_id" name="asm_id" class="mt-1.5 block h-11 w-full" required>
-                        <option value="">Pilih ASM atau Sales</option>
-                        @foreach ($recipients as $r)
-                            <option value="{{ $r['id'] }}" @selected($selectedAsm === (string) $r['id'])>{{ $r['name'] }} ({{ $r['role'] ?? 'ASM' }}){{ $r['area'] ? ' · '.$r['area'] : '' }}</option>
-                        @endforeach
-                    </x-select-input>
+                    <x-searchable-select id="asm_id" name="asm_id" :options="$recipientOptions" :selected="$selectedAsm"
+                                         placeholder="Pilih ASM aktif" empty-text="Tidak ada ASM aktif" class="mt-1.5" />
                     @if ($recipients->isEmpty())
                         <p class="{{ $hint }}">Belum ada ASM atau Sales aktif.</p>
                     @endif
@@ -86,9 +87,9 @@
 
                 <div class="min-w-0 md:col-span-2">
                     <x-input-label for="body" value="Pesan" />
-                    <textarea id="body" name="body" rows="6" maxlength="5000" required x-model="body"
+                    <textarea id="body" name="body" rows="6" maxlength="{{ $maxBody }}" x-model="body"
                               aria-describedby="body-count" class="{{ $textarea }}">{{ old('body') }}</textarea>
-                    <p id="body-count" class="{{ $hint }} text-right tabular-nums" aria-live="polite"><span x-text="body.length">{{ mb_strlen(old('body', '')) }}</span>/5.000 karakter</p>
+                    <p id="body-count" class="{{ $hint }} text-right tabular-nums" aria-live="polite"><span x-text="body.length">{{ mb_strlen(old('body', '')) }}</span>/{{ number_format($maxBody, 0, ',', '.') }} karakter · wajib jika tanpa lampiran</p>
                     <x-input-error :messages="$errors->get('body')" class="mt-1.5" />
                 </div>
 

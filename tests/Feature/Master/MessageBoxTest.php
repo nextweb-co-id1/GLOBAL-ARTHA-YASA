@@ -149,7 +149,7 @@ class MessageBoxTest extends TestCase
         ])->assertSessionHasErrors([
             'category' => 'Kategori tidak valid.',
             'subject' => 'Subjek maksimal 150 karakter.',
-            'body' => 'Pesan wajib diisi.',
+            'body' => 'Pesan wajib diisi jika tanpa lampiran.',
         ]);
         $this->assertSame(0, MessageThread::count());
     }
@@ -230,7 +230,7 @@ class MessageBoxTest extends TestCase
         $this->assertTrue($thread->isUnreadFor($this->asm));
     }
 
-    public function test_index_lists_unread_first_with_states_and_filters(): void
+    public function test_index_lists_latest_first_with_unread_counts_and_filters(): void
     {
         $old = $this->thread('Percakapan lama');
         $this->later();
@@ -242,26 +242,28 @@ class MessageBoxTest extends TestCase
         $this->service()->close($closed, $this->master);
 
         $response = $this->actingAs($this->master)->get(route('master.messages.index'))->assertOk();
-        // Belum dibaca dulu, lalu terbaru. Selesai tidak tampil (default Terbuka).
-        $this->assertSame(['Percakapan lama', 'Percakapan baru'], collect($response->viewData('threads')->items())->pluck('subject')->all());
-        $response->assertSee('Menunggu balasan Anda')
-            ->assertSee('Menunggu balasan ASM')
-            ->assertSee('Anda: Mohon dicek alamatnya.')
+        // Urut pesan terakhir terbaru; default semua status.
+        $this->assertSame(['Sudah beres', 'Percakapan baru', 'Percakapan lama'], collect($response->viewData('threads')->items())->pluck('subject')->all());
+        $response->assertSee('Anda: Mohon dicek alamatnya.')
             ->assertSee('Balasan lama dari ASM')
-            ->assertSee('Perubahan data · Asmara Putri · Kota Mojokerto')
-            ->assertSee('data-unread="1"', false);
-        $this->assertSame(['unread' => 1, 'waiting_me' => 1, 'waiting_asm' => 1, 'closed_month' => 1], $response->viewData('stats'));
+            ->assertSee('Perubahan data')
+            ->assertSee('1 belum dibaca')
+            ->assertSee('data-unread="1"', false)
+            ->assertSee('Pilih percakapan');
+        $this->assertSame(1, $response->viewData('unreadTotal'));
 
         $subjects = fn (array $q) => collect($this->actingAs($this->master)->get(route('master.messages.index', $q))->viewData('threads')->items())->pluck('subject')->sort()->values()->all();
         $this->assertSame(['Sudah beres'], $subjects(['status' => 'selesai']));
-        $this->assertSame(['Percakapan baru', 'Percakapan lama', 'Sudah beres'], $subjects(['status' => 'semua']));
+        $this->assertSame(['Percakapan baru', 'Percakapan lama'], $subjects(['status' => 'terbuka']));
+        $this->assertSame(['Percakapan lama'], $subjects(['belum_dibaca' => '1']));
         $this->assertSame(['Percakapan lama'], $subjects(['keadaan' => 'belum_dibaca']));
         $this->assertSame(['Percakapan lama'], $subjects(['keadaan' => 'menunggu_anda']));
         $this->assertSame(['Percakapan baru'], $subjects(['keadaan' => 'menunggu_asm']));
         $this->assertSame(['Percakapan lama'], $subjects(['q' => 'balasan lama']));   // isi pesan
         $this->assertSame(['Percakapan baru'], $subjects(['q' => 'baru']));          // subjek
+        $this->assertSame(['Percakapan baru', 'Percakapan lama', 'Sudah beres'], $subjects(['q' => 'Asmara'])); // nama ASM
         $this->assertSame([], $subjects(['kategori' => 'lainnya']));
-        $this->assertSame(['Percakapan baru', 'Percakapan lama'], $subjects(['asm' => $this->asm->id]));
+        $this->assertSame(['Percakapan baru', 'Percakapan lama', 'Sudah beres'], $subjects(['asm' => $this->asm->id]));
     }
 
     public function test_empty_index(): void
@@ -355,8 +357,8 @@ class MessageBoxTest extends TestCase
         ]])->assertSessionHasErrors(['attachments' => 'Lampiran maksimal 3 file.']);
         $this->actingAs($this->master)->post(route('master.messages.store'), $base + ['attachments' => [UploadedFile::fake()->create('x.exe', 10)]])
             ->assertSessionHasErrors('attachments.0');
-        $this->actingAs($this->master)->post(route('master.messages.store'), $base + ['attachments' => [UploadedFile::fake()->create('besar.pdf', 6000, 'application/pdf')]])
-            ->assertSessionHasErrors(['attachments.0' => 'Ukuran lampiran maksimal 5 MB per file.']);
+        $this->actingAs($this->master)->post(route('master.messages.store'), $base + ['attachments' => [UploadedFile::fake()->create('besar.pdf', 2100, 'application/pdf')]])
+            ->assertSessionHasErrors(['attachments.0' => 'Ukuran lampiran maksimal 2 MB per file.']);
 
         $this->assertSame(0, MessageThread::count());
         $this->assertSame([], Storage::disk('local')->allFiles());
@@ -394,11 +396,12 @@ class MessageBoxTest extends TestCase
         $this->service()->reply($thread, $this->asm, "Baris satu\nBaris dua");
 
         $this->actingAs($this->master)->get(route('master.messages.show', $thread))->assertOk()
-            ->assertSee('PERUBAHAN DATA')
+            ->assertSee('Perubahan data')
             ->assertSee('Dengan Asmara Putri · dibuat 20 Nov 2026')
+            ->assertSee('Kembali ke daftar')
             ->assertSee('Kemarin')
             ->assertSee('Hari ini')
-            ->assertSee('Tandai selesai')
+            ->assertSee('Tandai Selesai')
             ->assertSee('Menunggu balasan Anda')
             ->assertSee(route('master.users.show', $this->asm))
             ->assertSee('id="pesan-terbaru"', false)

@@ -87,6 +87,9 @@ class MessageService
                 if (! $locked->isOpen()) {
                     throw ValidationException::withMessages(['body' => 'Percakapan ini sudah selesai. Buka kembali untuk membalas.']);
                 }
+                if (! $locked->participantIsActive()) {
+                    throw ValidationException::withMessages(['body' => MessageThread::INACTIVE_TEXT]);
+                }
 
                 $now = now();
                 $message = $this->addMessage($locked, $by, $body, $files, $stored, $now);
@@ -137,7 +140,7 @@ class MessageService
      */
     private function addMessage(MessageThread $thread, User $by, string $body, array $files, array &$stored, Carbon $at): Message
     {
-        $message = new Message(['thread_id' => $thread->id, 'user_id' => $by->id, 'body' => trim($body)]);
+        $message = new Message(['thread_id' => $thread->id, 'user_id' => $by->id, 'body' => trim($body)]); // '' = hanya lampiran
         $message->created_at = $at;
         $message->updated_at = $at;
         $message->save();
@@ -160,10 +163,12 @@ class MessageService
     private function checkBody(string $body, array $files): void
     {
         $errors = [];
-        if (trim($body) === '') {
-            $errors['body'] = 'Pesan wajib diisi.';
-        } elseif (mb_strlen(trim($body)) > 5000) {
-            $errors['body'] = 'Pesan maksimal 5.000 karakter.';
+        $text = trim($body);
+        // Teks wajib bila tanpa lampiran.
+        if ($text === '' && $files === []) {
+            $errors['body'] = 'Pesan wajib diisi jika tanpa lampiran.';
+        } elseif (mb_strlen($text) > Message::MAX_BODY) {
+            $errors['body'] = 'Pesan maksimal '.number_format(Message::MAX_BODY, 0, ',', '.').' karakter.';
         }
         if (count($files) > MessageAttachment::MAX_FILES) {
             $errors['attachments'] = 'Lampiran maksimal '.MessageAttachment::MAX_FILES.' file.';
@@ -171,7 +176,7 @@ class MessageService
         foreach ($files as $file) {
             if (! in_array(strtolower($file->getClientOriginalExtension()), MessageAttachment::EXTENSIONS, true)
                 || $file->getSize() > MessageAttachment::MAX_KB * 1024) {
-                $errors['attachments'] = 'Lampiran harus JPG, PNG, WEBP, atau PDF, maksimal 5 MB per file.';
+                $errors['attachments'] = 'Lampiran harus '.MessageAttachment::RULE_TEXT.'.';
             }
         }
         if ($errors !== []) {

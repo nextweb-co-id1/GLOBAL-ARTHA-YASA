@@ -11,6 +11,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Message extends Model
 {
+    /** Panjang maksimal isi pesan (karakter). Isi boleh kosong bila pesan berisi lampiran. */
+    public const MAX_BODY = 2000;
+
     protected $fillable = ['thread_id', 'user_id', 'body'];
 
     public function thread(): BelongsTo

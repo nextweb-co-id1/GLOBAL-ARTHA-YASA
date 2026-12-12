@@ -1,7 +1,7 @@
 {{--
     Baris filter otomatis untuk halaman daftar master (GET / query string, bisa di-bookmark).
 
-    - Select, input tanggal & <x-searchable-select> di dalam slot: form langsung dikirim saat nilainya berubah.
+    - Select, input tanggal, checkbox & <x-searchable-select> di dalam slot: form langsung dikirim saat nilainya berubah.
     - Kolom cari: pakai <x-filter-search> (kirim otomatis 500 ms setelah berhenti mengetik / Enter).
     - Tanpa JavaScript: tombol submit sr-only membuat Enter tetap bekerja.
     - Parameter "page" tidak ikut dikirim, jadi paginasi kembali ke halaman 1.
@@ -112,7 +112,7 @@
           }"
           {{-- [data-searchable-select]: input hidden <x-searchable-select>, yang mengirim 'change'
                setelah nilainya diperbarui. --}}
-          x-on:change="if ($event.target.matches('select, input[type=date], input[data-searchable-select]')) submit()"
+          x-on:change="if ($event.target.matches('select, input[type=date], input[type=checkbox], input[data-searchable-select]')) submit()"
           @if ($client)
           x-on:submit.prevent="submit()"
           @else

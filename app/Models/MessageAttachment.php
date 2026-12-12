@@ -19,11 +19,16 @@ class MessageAttachment extends Model
 
     public const MAX_FILES = 3;
 
-    public const MAX_KB = 5120;
+    /** Ukuran maksimal per file (KB) = 2 MB. */
+    public const MAX_KB = 2048;
 
-    /** Ekstensi yang diizinkan (aturan validasi mimes). */
-    public const EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+    /** Ekstensi yang diizinkan (aturan validasi mimes): JPG, PNG, PDF. */
+    public const EXTENSIONS = ['jpg', 'jpeg', 'png', 'pdf'];
 
+    /** Teks aturan untuk pesan error & keterangan form. */
+    public const RULE_TEXT = 'JPG, PNG, atau PDF, maksimal 2 MB per file';
+
+    /** Gambar yang ditampilkan sebagai pratinjau (webp: lampiran lama sebelum aturan JPG/PNG/PDF). */
     public const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
 
     protected $fillable = ['message_id', 'path', 'original_name', 'mime', 'size'];

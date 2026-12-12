@@ -36,13 +36,13 @@
                 @csrf
                 <div>
                     <x-input-label for="body" value="Balas" />
-                    <textarea id="body" name="body" rows="3" maxlength="5000" required placeholder="Tulis balasan…"
+                    <textarea id="body" name="body" rows="3" maxlength="{{ \App\Models\Message::MAX_BODY }}" placeholder="Tulis balasan… (wajib jika tanpa lampiran)"
                               class="mt-1.5 block w-full rounded-md border-slate-300 text-sm shadow-sm focus:border-blue-700 focus:ring-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">{{ old('body') }}</textarea>
                     <x-input-error :messages="$errors->get('body')" class="mt-1.5" />
                 </div>
                 <div>
-                    <x-input-label for="attachments">Lampiran <span class="font-normal text-slate-500 dark:text-slate-400">(opsional, maks. 3 file)</span></x-input-label>
-                    <input id="attachments" name="attachments[]" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf"
+                    <x-input-label for="attachments">Lampiran <span class="font-normal text-slate-500 dark:text-slate-400">(opsional, maks. 3 file · {{ \App\Models\MessageAttachment::RULE_TEXT }})</span></x-input-label>
+                    <input id="attachments" name="attachments[]" type="file" multiple accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
                            class="mt-1.5 block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-blue-800 dark:text-slate-300 dark:file:bg-slate-800 dark:file:text-slate-100">
                     <x-input-error :messages="array_merge($errors->get('attachments'), $errors->get('attachments.*'))" class="mt-1.5" />
                 </div>

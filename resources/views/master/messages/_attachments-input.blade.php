@@ -1,7 +1,8 @@
 {{--
-    Pilih lampiran (maks. 3 file, JPG/PNG/WEBP/PDF, maks. 5 MB per file) dengan daftar nama file
+    Pilih lampiran (maks. 3 file, JPG/PNG/PDF, maks. 2 MB per file) dengan daftar nama file
     dan tombol hapus sebelum dikirim. Daftar disinkronkan ke <input type="file" multiple> lewat
     DataTransfer, jadi form dikirim biasa (multipart). Server tetap memvalidasi ulang.
+    Setiap perubahan mengirim event 'attachments-changed' { count } (dipakai tombol Kirim form balas).
 
     Variabel: $inputId (id unik), $compact (bool, tombol ringkas untuk form balas).
 --}}
@@ -9,7 +10,7 @@
     use App\Models\MessageAttachment;
 
     $compact ??= false;
-    $accept = '.jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf';
+    $accept = '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf';
     $btn = 'inline-flex h-11 items-center justify-center whitespace-nowrap rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 lg:h-10 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900';
 @endphp
 
@@ -23,8 +24,8 @@
             this.error = '';
             for (const file of list) {
                 const ext = (file.name.split('.').pop() || '').toLowerCase();
-                if (! this.allowed.includes(ext)) { this.error = 'Lampiran harus berupa JPG, PNG, WEBP, atau PDF.'; continue; }
-                if (file.size > this.maxBytes) { this.error = 'Ukuran lampiran maksimal 5 MB per file.'; continue; }
+                if (! this.allowed.includes(ext)) { this.error = 'Lampiran harus berupa JPG, PNG, atau PDF.'; continue; }
+                if (file.size > this.maxBytes) { this.error = 'Ukuran lampiran maksimal 2 MB per file.'; continue; }
                 if (this.files.length >= this.max) { this.error = 'Lampiran maksimal ' + this.max + ' file.'; break; }
                 this.files.push(file);
             }
@@ -37,6 +38,7 @@
             this.$nextTick(() => this.$refs.pick?.focus());
         },
         sync() {
+            this.$dispatch('attachments-changed', { count: this.files.length });
             const input = this.$refs.input;
             if (! input) return;
             try {
@@ -49,7 +51,7 @@
             return bytes >= 1048576 ? (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
         },
      }"
-     x-on:reset.window="files = []; error = ''"
+     x-on:reset.window="files = []; error = ''; $dispatch('attachments-changed', { count: 0 })"
      class="min-w-0">
     {{-- Input asli (tersembunyi): menampung file yang dikirim bersama form. --}}
     <input x-ref="input" id="{{ $inputId }}" type="file" name="attachments[]" multiple accept="{{ $accept }}" class="sr-only" tabindex="-1" aria-hidden="true">
@@ -62,7 +64,7 @@
         <span class="ml-1 tabular-nums text-slate-500 dark:text-slate-400" x-show="files.length > 0" x-text="'(' + files.length + '/' + max + ')'"></span>
     </button>
     @unless ($compact)
-        <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">Maksimal {{ MessageAttachment::MAX_FILES }} file. JPG, PNG, WEBP, atau PDF, maksimal 5 MB per file.</p>
+        <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">Maksimal {{ MessageAttachment::MAX_FILES }} file. {{ MessageAttachment::RULE_TEXT }}.</p>
     @endunless
     <p x-show="error" x-text="error" role="alert" class="mt-1.5 text-sm text-red-600 dark:text-red-400"></p>
 

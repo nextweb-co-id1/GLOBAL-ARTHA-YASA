@@ -12,16 +12,20 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
- * Daftar & statistik halaman Message Box (master). Satu query daftar (+ eager load),
- * keadaan "menunggu balasan" & "belum dibaca" dihitung di SQL (tanpa N+1).
+ * Daftar halaman Message Box (master). Satu query daftar (+ eager load); keadaan "menunggu balasan",
+ * "belum dibaca" dan jumlah pesan belum dibaca dihitung di SQL (tanpa N+1).
+ *
+ * Filter (query string): q (subjek, isi pesan, nama ASM/Sales), asm, kategori, status (terbuka/selesai,
+ * kosong = semua), belum_dibaca=1. Tambahan dari link lain: keadaan, terkait (alias:id).
  */
 class MessageInboxService
 {
-    public const PER_PAGE = 20;
+    /** Sama dengan halaman Master lain (List Outlet). */
+    public const PER_PAGE = 10;
 
-    public const STATUSES = ['terbuka' => 'Terbuka', 'selesai' => 'Selesai', 'semua' => 'Semua'];
+    public const STATUSES = ['terbuka' => 'Terbuka', 'selesai' => 'Selesai'];
 
-    /** Filter dari kartu statistik. */
+    /** Filter tambahan dari link (mis. kartu dashboard). */
     public const STATES = [
         'belum_dibaca' => 'Belum dibaca',
         'menunggu_anda' => 'Menunggu balasan Anda',
@@ -35,7 +39,7 @@ class MessageInboxService
 
     /**
      * @param  array<string, mixed>  $query
-     * @return array{q: string, status: string, category: string, asm: ?int, state: string, related: ?array{alias: string, id: int}}
+     * @return array{q: string, status: string, category: string, asm: ?int, unread: bool, state: string, related: ?array{alias: string, id: int}}
      */
     public function filters(array $query, Collection $asms): array
     {
@@ -52,30 +56,51 @@ class MessageInboxService
 
         return [
             'q' => mb_substr($get('q'), 0, 100),
-            'status' => array_key_exists($status, self::STATUSES) ? $status : ($state !== '' || $related ? 'semua' : 'terbuka'),
+            'status' => array_key_exists($status, self::STATUSES) ? $status : '',
             'category' => in_array($category, MessageCategory::values(), true) ? $category : '',
             'asm' => ctype_digit($asm) && $asms->contains('id', (int) $asm) ? (int) $asm : null,
-            'state' => array_key_exists($state, self::STATES) ? $state : '',
+            'unread' => in_array($get('belum_dibaca'), ['1', 'on', 'true'], true) || $state === 'belum_dibaca',
+            'state' => array_key_exists($state, self::STATES) && $state !== 'belum_dibaca' ? $state : '',
             'related' => $related,
         ];
     }
 
-    public function paginate(User $viewer, array $filters): LengthAwarePaginator
+    /** Ada filter aktif (untuk link "Hapus filter" & empty state). */
+    public static function hasFilters(array $filters): bool
     {
-        return $this->filtered($viewer, $filters)
+        return $filters['q'] !== '' || $filters['status'] !== '' || $filters['category'] !== ''
+            || $filters['asm'] !== null || $filters['unread'] || $filters['state'] !== '' || $filters['related'] !== null;
+    }
+
+    /** Jumlah filter aktif untuk tombol "Filter" mobile. */
+    public static function activeCount(array $filters): int
+    {
+        return count(array_filter([
+            $filters['q'] !== '', $filters['status'] !== '', $filters['category'] !== '', $filters['asm'] !== null,
+            $filters['unread'], $filters['state'] !== '', $filters['related'] !== null,
+        ]));
+    }
+
+    /** Urut pesan terakhir terbaru. Paginator (bukan Collection), query string ikut di link halaman. */
+    public function paginate(User $viewer, array $filters, ?string $path = null): LengthAwarePaginator
+    {
+        $paginator = $this->filtered($viewer, $filters)
             ->withLastSender()
             ->withUnreadFor($viewer)
+            ->withUnreadCountFor($viewer)
             ->with([
-                'asm' => fn ($q) => $q->select('id', 'name', 'username', 'area_id', 'deleted_at'),
+                'asm' => fn ($q) => $q->select('id', 'name', 'username', 'role', 'area_id', 'is_active', 'approval_status', 'deleted_at'),
                 'asm.area:id,name',
                 'asm.activeAreas:areas.id,areas.name',
                 'latestMessage.user:id,name,role',
+                'latestMessage.attachments:id,message_id',
             ])
-            ->orderByDesc('unread_for_viewer')
             ->orderByDesc('message_threads.last_message_at')
             ->orderByDesc('message_threads.id')
             ->paginate(self::PER_PAGE)
             ->withQueryString();
+
+        return $path ? $paginator->withPath($path) : $paginator;
     }
 
     /** Jumlah tanpa filter apa pun (untuk "Menampilkan X dari Y"). */
@@ -96,7 +121,7 @@ class MessageInboxService
             ->when($filters['status'] === 'selesai', fn (Builder $b) => $b->where('message_threads.status', ThreadStatus::Closed->value))
             ->when($filters['category'] !== '', fn (Builder $b) => $b->where('message_threads.category', $filters['category']))
             ->when($filters['asm'] !== null, fn (Builder $b) => $b->where('message_threads.asm_id', $filters['asm']))
-            ->when($filters['state'] === 'belum_dibaca', fn (Builder $b) => $b->unreadFor($viewer))
+            ->when($filters['unread'], fn (Builder $b) => $b->unreadFor($viewer))
             ->when($filters['state'] === 'menunggu_anda', fn (Builder $b) => $b->waitingFor($viewer->isMaster() ? 'master' : 'asm'))
             ->when($filters['state'] === 'menunggu_asm', fn (Builder $b) => $b->waitingFor('asm'))
             ->when($filters['related'] !== null, fn (Builder $b) => $related
@@ -104,7 +129,8 @@ class MessageInboxService
                 : $b->whereRaw('1 = 0'))
             ->when($q !== '', fn (Builder $b) => $b->where(fn (Builder $w) => $w
                 ->where('message_threads.subject', 'like', $like)
-                ->orWhereHas('messages', fn (Builder $m) => $m->where('body', 'like', $like))));
+                ->orWhereHas('messages', fn (Builder $m) => $m->where('body', 'like', $like))
+                ->orWhereHas('asm', fn (Builder $u) => $u->where('name', 'like', $like))));
     }
 
     /**

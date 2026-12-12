@@ -98,7 +98,7 @@ class ScheduleMapMessageTest extends TestCase
         Storage::fake('local');
 
         // Master memulai percakapan ke Sales lewat form Pesan Baru master.
-        $this->actingAs($this->master)->get(route('master.messages.create'))->assertOk()->assertSee('Deden (Sales)');
+        $this->actingAs($this->master)->get(route('master.messages.create'))->assertOk()->assertSee('Deden'); // penerima Sales dikelompokkan di <x-searchable-select>
         $this->actingAs($this->master)->post(route('master.messages.store'), [
             'asm_id' => $this->sales->id, 'category' => 'lainnya', 'subject' => 'Target minggu ini',
             'body' => 'Fokus NOO di area pasar ya.',
@@ -125,8 +125,8 @@ class ScheduleMapMessageTest extends TestCase
         $this->assertSame('Menunggu balasan Anda', $thread->fresh()->waitingLabelFor($this->master));
 
         // Sales lain tidak bisa membuka; Sales tidak bisa ke halaman pesan master.
-        $this->actingAs($this->rekan)->get(route('sales.messages.show', $thread))->assertForbidden();
-        $this->actingAs($this->rekan)->get(route('sales.messages.attachments', $attachment))->assertForbidden();
+        $this->actingAs($this->rekan)->get(route('sales.messages.show', $thread))->assertNotFound(); // percakapan orang lain: 404 (sama dengan sisi ASM)
+        $this->actingAs($this->rekan)->get(route('sales.messages.attachments', $attachment))->assertNotFound();
         $this->actingAs($this->sales)->get(route('master.messages.index'))->assertForbidden();
 
         // Percakapan diselesaikan Master -> Sales tidak bisa membalas.

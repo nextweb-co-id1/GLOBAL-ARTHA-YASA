@@ -66,7 +66,7 @@ class MessageController extends Controller
         }
 
         try {
-            $this->messages->reply($thread, $request->user(), $request->validated('body'), $request->uploadedFiles());
+            $this->messages->reply($thread, $request->user(), $request->body(), $request->uploadedFiles());
         } catch (ValidationException $e) {
             return redirect()->route('asm.messages.show', $thread)->withErrors($e->errors())->withInput();
         }

@@ -3,7 +3,12 @@
 namespace Database\Seeders;
 
 use App\Enums\VisitResult;
+use App\Enums\MessageCategory;
 use App\Models\ApprovalLog;
+use App\Models\Message;
+use App\Models\MessageAttachment;
+use App\Models\MessageThread;
+use App\Models\MessageThreadRead;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\StockRequest;
@@ -51,6 +56,7 @@ class TrialSeeder extends Seeder
         // Area HARUS dibuat paling awal karena diperlukan oleh Users
         $this->seedMasterAreas();
         $this->seedMasterUsers();
+        $this->seedMasterMessages();
         $this->seedMasterProducts();
         $this->seedMasterAsmRotations();
         $this->seedTrialSalesUsers(); // sebelum lokasi live supaya Sales trial ikut dapat titik live
@@ -342,6 +348,184 @@ class TrialSeeder extends Seeder
 
         // 5. Cetak tabel ringkasan
         $this->printSummaryTable($users);
+    }
+
+    /**
+     * Seed data uji Message Box Master (/master/messages): 25 percakapan Master–ASM.
+     *
+     * - Kategori bergiliran, terbuka & selesai, 2–10 pesan bergantian (Master dulu), tersebar 30 hari terakhir.
+     * - Sebagian berisi pesan ASM yang belum dibaca Master, sebagian pesan Master yang belum dibaca ASM.
+     * - Beberapa lampiran placeholder (PNG & PDF) di disk PRIVATE (MessageAttachment::DISK).
+     * - Satu pesan panjang, satu percakapan dengan ASM nonaktif (asm.jombang).
+     * - 25 > 10 per halaman, jadi pagination daftar muncul.
+     * Aman dijalankan ulang: percakapan dikenali dari subjek + ASM; yang sudah ada dilewati.
+     */
+    private function seedMasterMessages(): void
+    {
+        $this->command->info('💬 Seeding data untuk halaman Message Box Master...');
+
+        $master = User::where('role', User::ROLE_MASTER)->orderBy('id')->first();
+        $active = User::where('role', User::ROLE_ASM)->operational()->whereNull('deleted_at')
+            ->where('username', 'like', 'asm.%')->orderBy('id')->get();
+        $inactive = User::withTrashed()->where('username', 'asm.jombang')->first();
+        if (! $master || $active->isEmpty()) {
+            $this->command->warn('⚠️  Akun Master atau ASM aktif tidak ditemukan, skip seeding Message Box');
+
+            return;
+        }
+
+        // [subjek, kategori]
+        $subjects = [
+            ['Koreksi alamat Toko Sumber Rejeki', MessageCategory::PerubahanData],
+            ['Pengajuan sales baru belum lengkap', MessageCategory::ApprovalTertahan],
+            ['Revisi laporan kunjungan minggu lalu', MessageCategory::RevisiLaporan],
+            ['Jadwal rapat evaluasi area', MessageCategory::Lainnya],
+            ['Perubahan nomor WhatsApp pemilik outlet', MessageCategory::PerubahanData],
+            ['Outlet baru menunggu persetujuan', MessageCategory::ApprovalTertahan],
+            ['Laporan konsinyasi tidak sesuai stok', MessageCategory::RevisiLaporan],
+            ['Koordinat outlet Pasar Baru bergeser', MessageCategory::PerubahanData],
+            ['Pengajuan stok tambahan tertahan', MessageCategory::ApprovalTertahan],
+            ['Revisi omzet harian area', MessageCategory::RevisiLaporan],
+            ['Info promo akhir bulan', MessageCategory::Lainnya],
+            ['Nama pemilik outlet salah ketik', MessageCategory::PerubahanData],
+            ['Akun sales menunggu verifikasi NIK', MessageCategory::ApprovalTertahan],
+            ['Foto kunjungan buram, mohon diulang', MessageCategory::RevisiLaporan],
+            ['Target kunjungan bulan depan', MessageCategory::Lainnya],
+            ['Ganti tipe outlet menjadi grosir', MessageCategory::PerubahanData],
+            ['Retur barang rusak belum disetujui', MessageCategory::ApprovalTertahan],
+            ['Laporan absensi tanggal merah', MessageCategory::RevisiLaporan],
+            ['Pelatihan aplikasi untuk sales baru', MessageCategory::Lainnya],
+            ['Outlet tutup permanen, mohon dinonaktifkan', MessageCategory::PerubahanData],
+            ['Pembayaran konsinyasi belum tervalidasi', MessageCategory::ApprovalTertahan],
+            ['Rekap kunjungan dobel di laporan', MessageCategory::RevisiLaporan],
+            ['Evaluasi kinerja area kuartal ini', MessageCategory::Lainnya],
+            ['Rincian laporan bulanan lengkap', MessageCategory::RevisiLaporan],
+            ['Serah terima area dari ASM lama', MessageCategory::Lainnya],
+        ];
+        $lines = [
+            'master' => [
+                'Mohon dicek kembali datanya ya.',
+                "Terima kasih, sudah kami terima.\nMohon lengkapi sebelum hari Jumat.",
+                'Baik, kami tunggu revisinya.',
+                'Sudah kami perbarui di sistem.',
+                'Bisa dikirim foto pendukungnya?',
+                'Oke, percakapan ini kami tandai selesai setelah datanya masuk.',
+            ],
+            'asm' => [
+                "Siap, saya cek ke lapangan dulu.\nNanti saya kabari hasilnya.",
+                'Sudah saya perbaiki, mohon dicek.',
+                'Datanya sudah sesuai dengan kondisi toko.',
+                'Baik, terima kasih.',
+                'Fotonya saya lampirkan ya.',
+                'Mohon maaf terlambat, sales sedang di luar kota.',
+            ],
+        ];
+        $longMessage = implode("\n\n", [
+            'Berikut rincian laporan bulanan area yang diminta:',
+            '1. Kunjungan: 312 kunjungan terjadwal, 287 selesai, 25 terlewat karena hujan deras di minggu ketiga dan dua sales cuti sakit. Kunjungan terlewat sudah dijadwalkan ulang di minggu berikutnya.',
+            '2. Order: 154 order terverifikasi dengan total omzet Rp 186.450.000. Ada 6 order yang ditolak karena harga tidak sesuai daftar terbaru; sudah saya minta sales menginput ulang dengan harga yang benar.',
+            '3. Outlet: 18 outlet baru (NOO), 3 outlet tutup permanen, dan 7 outlet pindah alamat. Data koordinat outlet yang pindah sudah diperbarui oleh sales di aplikasi.',
+            '4. Konsinyasi: 42 dokumen titip, 35 lapor terjual, 4 retur barang rusak. Pembayaran konsinyasi dari 5 outlet masih menunggu validasi karena bukti transfer belum jelas.',
+            'Kalau ada bagian yang perlu direvisi atau butuh data pendukung tambahan, mohon dikabari. Terima kasih.',
+        ]);
+
+        // Lampiran placeholder (sekali saja, dipakai bersama).
+        $disk = Storage::disk(MessageAttachment::DISK);
+        $imagePath = MessageAttachment::DIR.'/trial/placeholder-foto.png';
+        $pdfPath = MessageAttachment::DIR.'/trial/placeholder-dokumen.pdf';
+        if (! $disk->exists($imagePath)) {
+            $img = imagecreatetruecolor(480, 320);
+            imagefill($img, 0, 0, imagecolorallocate($img, 226, 232, 240));
+            imagestring($img, 5, 140, 150, 'LAMPIRAN FOTO (TRIAL)', imagecolorallocate($img, 15, 23, 42));
+            ob_start();
+            imagepng($img);
+            $disk->put($imagePath, (string) ob_get_clean());
+            imagedestroy($img);
+        }
+        if (! $disk->exists($pdfPath)) {
+            $disk->put($pdfPath, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+                ."3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n"
+                ."4 0 obj<</Length 52>>stream\nBT /F1 14 Tf 40 70 Td (Dokumen lampiran trial) Tj ET\nendstream endobj\n"
+                ."5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+        }
+        $attach = function (Message $message, string $kind) use ($disk, $imagePath, $pdfPath) {
+            [$path, $name, $mime] = $kind === 'image'
+                ? [$imagePath, 'foto-toko.png', 'image/png']
+                : [$pdfPath, 'laporan-pendukung.pdf', 'application/pdf'];
+            $message->attachments()->create(['path' => $path, 'original_name' => $name, 'mime' => $mime, 'size' => (int) $disk->size($path)]);
+        };
+
+        $now = CarbonImmutable::now('Asia/Jakarta');
+        $created = 0;
+        $unreadMaster = 0;
+        $unreadAsm = 0;
+
+        foreach ($subjects as $i => [$subject, $category]) {
+            // Percakapan terakhir: dengan ASM nonaktif.
+            $asm = $i === count($subjects) - 1 && $inactive ? $inactive : $active[$i % $active->count()];
+            if (MessageThread::query()->where('subject', $subject)->where('asm_id', $asm->id)->exists()) {
+                continue;
+            }
+
+            // 0: belum dibaca Master (pesan terakhir dari ASM -> jumlah genap); 1: belum dibaca ASM (ganjil).
+            $mode = $i % 4;
+            $count = 2 + ($i * 3) % 9; // 2–10
+            if ($mode === 0 && $count % 2 === 1) {
+                $count++;
+            } elseif ($mode === 1 && $count % 2 === 0) {
+                $count = $count === 10 ? 9 : $count + 1;
+            }
+            $closed = $i % 3 === 2 && $mode > 1;
+            $daysAgo = ($i * 7) % 30; // tersebar 30 hari terakhir
+
+            $start = $now->subDays($daysAgo)->setTime(8 + $i % 9, ($i * 13) % 60);
+            $times = collect(range(0, $count - 1))->map(fn (int $n) => $start->addMinutes($n * 95 + ($n % 3) * 20));
+            // Tidak boleh di masa depan: geser ke beberapa menit sebelum sekarang, tetap berurutan.
+            $times = $times->map(fn (CarbonImmutable $t, int $n) => $t->greaterThan($now) ? $now->subMinutes(($count - $n) * 4) : $t);
+
+            DB::transaction(function () use ($subject, $category, $asm, $master, $times, $count, $closed, $mode, $i, $lines, $longMessage, $attach, &$unreadMaster, &$unreadAsm) {
+                $thread = MessageThread::create([
+                    'subject' => $subject,
+                    'category' => $category,
+                    'status' => $closed ? 'closed' : 'open',
+                    'created_by' => $master->id,
+                    'asm_id' => $asm->id,
+                    'last_message_at' => $times->last()->utc(),
+                    'closed_by' => $closed ? $master->id : null,
+                    'closed_at' => $closed ? $times->last()->addMinutes(30)->utc() : null,
+                ]);
+                $thread->forceFill(['created_at' => $times->first()->utc(), 'updated_at' => $times->last()->utc()])->save();
+
+                foreach ($times as $n => $at) {
+                    $side = $n % 2 === 0 ? 'master' : 'asm';
+                    $body = $side === 'asm' && $subject === 'Rincian laporan bulanan lengkap' && $n === 1
+                        ? $longMessage
+                        : $lines[$side][($n + $i) % count($lines[$side])];
+                    $message = new Message(['thread_id' => $thread->id, 'user_id' => $side === 'master' ? $master->id : $asm->id, 'body' => $body]);
+                    $message->created_at = $at->utc();
+                    $message->updated_at = $at->utc();
+                    $message->save();
+
+                    // Lampiran: foto dari ASM & PDF dari Master di sebagian percakapan.
+                    if ($i % 5 === 0 && $n === 1) {
+                        $attach($message, 'image');
+                    }
+                    if ($i % 6 === 3 && $n === 0) {
+                        $attach($message, 'pdf');
+                    }
+                }
+
+                $last = $times->last()->utc();
+                $beforeLast = $times[$count - 2]->utc();
+                MessageThreadRead::updateOrCreate(['thread_id' => $thread->id, 'user_id' => $master->id], ['last_read_at' => $mode === 0 ? $beforeLast : $last]);
+                MessageThreadRead::updateOrCreate(['thread_id' => $thread->id, 'user_id' => $asm->id], ['last_read_at' => $mode === 1 ? $beforeLast : $last]);
+                $unreadMaster += $mode === 0 ? 1 : 0;
+                $unreadAsm += $mode === 1 ? 1 : 0;
+            });
+            $created++;
+        }
+
+        $this->command->info("   {$created} percakapan dibuat ({$unreadMaster} belum dibaca Master, {$unreadAsm} belum dibaca ASM).");
     }
 
     /**

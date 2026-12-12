@@ -104,6 +104,16 @@ class MessageThread extends Model
         return $this->status === ThreadStatus::Open;
     }
 
+    public const INACTIVE_TEXT = 'Akun penerima sudah nonaktif atau dihapus. Percakapan bisa dibaca, tetapi tidak bisa dibalas.';
+
+    /** Peserta (ASM/Sales, asm_id) masih aktif: ada, tidak dihapus, aktif, dan disetujui. */
+    public function participantIsActive(): bool
+    {
+        $asm = $this->relationLoaded('asm') ? $this->asm : $this->asm()->first();
+
+        return $asm !== null && ! $asm->trashed() && (bool) $asm->is_active && $asm->isApproved();
+    }
+
     /**
      * Siapa yang ditunggu balasannya: 'master' | 'asm' | null (selesai / belum ada pesan).
      * Memakai kolom last_sender_id (scope withLastSender) bila ada, selain itu relasi latestMessage.
@@ -181,6 +191,14 @@ class MessageThread extends Model
             ->selectRaw('? as unread_viewer_id', [$user->id]);
     }
 
+    /** Tambah kolom unread_count: jumlah pesan pihak lain yang belum dibaca $user. */
+    public function scopeWithUnreadCountFor(Builder $query, User $user): void
+    {
+        $this->ensureSelect($query);
+        [$sql, $bindings] = self::unreadSql($user, count: true);
+        $query->selectRaw("({$sql}) as unread_count", $bindings);
+    }
+
     public function scopeUnreadFor(Builder $query, User $user): void
     {
         [$sql, $bindings] = self::unreadSql($user);
@@ -204,13 +222,14 @@ class MessageThread extends Model
      *
      * @return array{0: string, 1: list<mixed>}
      */
-    public static function unreadSql(User $user): array
+    public static function unreadSql(User $user, bool $count = false): array
     {
         $other = $user->isMaster() ? 'm.user_id = message_threads.asm_id' : 'm.user_id <> message_threads.asm_id';
+        $where = "FROM messages m WHERE m.thread_id = message_threads.id AND {$other}"
+            .' AND m.created_at > COALESCE((SELECT r.last_read_at FROM message_thread_reads r WHERE r.thread_id = message_threads.id AND r.user_id = ?), ?)';
 
         return [
-            "EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = message_threads.id AND {$other}"
-            .' AND m.created_at > COALESCE((SELECT r.last_read_at FROM message_thread_reads r WHERE r.thread_id = message_threads.id AND r.user_id = ?), ?))',
+            $count ? "SELECT COUNT(*) {$where}" : "EXISTS (SELECT 1 {$where})",
             [$user->id, '1970-01-01 00:00:00'],
         ];
     }

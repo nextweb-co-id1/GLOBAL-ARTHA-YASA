@@ -2,7 +2,7 @@
     Dialog halaman percakapan (pola sama dengan dialog halaman Pengguna/Approval).
     Mode: 'image' (pratinjau lampiran gambar), 'close' (tandai selesai), 'reopen' (buka kembali).
     Butuh state Alpine induk: dialog, mode, image {url, name}, submitting, close(), trap(), $refs.dialog.
-    Butuh: $thread.
+    Butuh: $thread, $listQuery (opsional: filter daftar yang dibawa setelah redirect).
 --}}
 @php
     $dialogBtn = 'inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 lg:h-10 dark:focus-visible:ring-offset-slate-900';
@@ -44,7 +44,7 @@
             <div>
                 <h2 id="thread-dialog-title" class="{{ $dialogTitle }}">Tandai selesai</h2>
                 <p id="thread-dialog-desc" class="{{ $dialogDesc }}">Percakapan ini tidak bisa dibalas sampai dibuka kembali.</p>
-                <form method="POST" action="{{ route('master.messages.close', $thread) }}" x-on:submit="submitting = true"
+                <form method="POST" action="{{ route('master.messages.close', [$thread] + ($listQuery ?? [])) }}" x-on:submit="submitting = true"
                       class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     @csrf
                     @method('PATCH')
@@ -59,7 +59,7 @@
             <div>
                 <h2 id="thread-dialog-title" class="{{ $dialogTitle }}">Buka kembali percakapan</h2>
                 <p id="thread-dialog-desc" class="{{ $dialogDesc }}">Percakapan bisa dibalas lagi oleh Master dan ASM.</p>
-                <form method="POST" action="{{ route('master.messages.reopen', $thread) }}" x-on:submit="submitting = true"
+                <form method="POST" action="{{ route('master.messages.reopen', [$thread] + ($listQuery ?? [])) }}" x-on:submit="submitting = true"
                       class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     @csrf
                     @method('PATCH')

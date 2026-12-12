@@ -25,11 +25,18 @@ use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Message Box internal (role master): percakapan tiket dengan ASM. Polling ringan, tanpa websocket.
- * Akses per percakapan lewat MessageThreadPolicy (siap dipakai sisi ASM nanti).
+ * Message Box internal (role master): percakapan tiket dengan ASM (dan Sales). Polling ringan, tanpa websocket.
+ *
+ * Tata letak dua kolom (desktop): daftar percakapan kiri, isi percakapan kanan. index = daftar + "Pilih
+ * percakapan"; show = daftar + isi (mobile: hanya isi, dengan tombol kembali ke daftar). Filter daftar
+ * (query string) ikut terbawa saat membuka percakapan, membalas, menandai selesai, dan membuka kembali.
+ * Akses per percakapan lewat MessageThreadPolicy.
  */
 class MessageController extends Controller
 {
+    /** Parameter query string daftar yang dibawa antar halaman. */
+    private const LIST_KEYS = ['q', 'asm', 'kategori', 'status', 'belum_dibaca', 'keadaan', 'terkait', 'page'];
+
     public function __construct(
         private readonly MessageService $messages,
         private readonly MessageInboxService $inbox,
@@ -38,20 +45,7 @@ class MessageController extends Controller
 
     public function index(Request $request): View
     {
-        $viewer = $request->user();
-        $asms = $this->inbox->asmOptions();
-        $filters = $this->inbox->filters($request->query(), $asms);
-
-        return view('master.messages.index', [
-            'filters' => $filters,
-            'threads' => $this->inbox->paginate($viewer, $filters),
-            'total' => $this->inbox->total($viewer),
-            'stats' => $this->inbox->stats($viewer),
-            'asms' => $asms,
-            'statuses' => MessageInboxService::STATUSES,
-            'categories' => MessageCategory::options(),
-            'relatedInfo' => $filters['related'] ? $this->related->describe($this->related->resolve($filters['related']['alias'], $filters['related']['id'])) : null,
-        ]);
+        return view('master.messages.index', $this->listData($request));
     }
 
     /** Prefill lewat query: asm_id, category, subject, related_type, related_id. */
@@ -83,7 +77,7 @@ class MessageController extends Controller
             User::query()->findOrFail($data['asm_id']),
             $data['subject'],
             $data['category'],
-            $data['body'],
+            $request->body(),
             $request->uploadedFiles(),
             $this->related->resolve($data['related_type'] ?? null, $data['related_id'] ?? null),
         );
@@ -97,7 +91,7 @@ class MessageController extends Controller
         $viewer = $request->user();
 
         $thread->load([
-            'asm' => fn ($q) => $q->select('id', 'name', 'username', 'role', 'area_id', 'deleted_at'),
+            'asm' => fn ($q) => $q->select('id', 'name', 'username', 'role', 'area_id', 'is_active', 'approval_status', 'deleted_at'),
             'asm.area:id,name',
             'asm.activeAreas:areas.id,areas.name',
             'creator:id,name',
@@ -106,32 +100,37 @@ class MessageController extends Controller
             'messages.attachments',
             'related',
         ]);
+        // Tandai dibaca SEBELUM daftar & sidebar dihitung, supaya angka belum dibaca ikut berkurang.
         $this->messages->markRead($thread, $viewer);
 
-        return view('master.messages.show', [
+        return view('master.messages.show', $this->listData($request) + [
             'thread' => $thread,
             'viewer' => $viewer,
             'asmArea' => MessageInboxService::areaOf($thread->asm),
             'relatedInfo' => $this->related->describe($thread->related),
+            'canReply' => $thread->isOpen() && $thread->participantIsActive(),
         ]);
     }
 
     public function reply(ReplyMessageRequest $request, MessageThread $thread): RedirectResponse
     {
         Gate::authorize('view', $thread);
+        $back = route('master.messages.show', [$thread] + $this->listQuery($request));
 
         if (! $thread->isOpen()) {
-            return redirect()->route('master.messages.show', $thread)
-                ->with('error', 'Percakapan ini sudah selesai. Buka kembali untuk membalas.');
+            return redirect()->to($back)->with('error', 'Percakapan ini sudah selesai. Buka kembali untuk membalas.');
+        }
+        if (! $thread->participantIsActive()) {
+            return redirect()->to($back)->with('error', MessageThread::INACTIVE_TEXT);
         }
 
         try {
-            $this->messages->reply($thread, $request->user(), $request->validated('body'), $request->uploadedFiles());
+            $this->messages->reply($thread, $request->user(), $request->body(), $request->uploadedFiles());
         } catch (ValidationException $e) {
-            return redirect()->route('master.messages.show', $thread)->withErrors($e->errors())->withInput();
+            return redirect()->to($back)->withErrors($e->errors())->withInput();
         }
 
-        return redirect()->to(route('master.messages.show', $thread).'#pesan-terbaru');
+        return redirect()->to($back.'#pesan-terbaru');
     }
 
     public function close(Request $request, MessageThread $thread): RedirectResponse
@@ -139,7 +138,7 @@ class MessageController extends Controller
         Gate::authorize('close', $thread);
         $this->messages->close($thread, $request->user());
 
-        return redirect()->route('master.messages.show', $thread)->with('success', 'Percakapan ditandai selesai.');
+        return redirect()->route('master.messages.show', [$thread] + $this->listQuery($request))->with('success', 'Percakapan ditandai selesai.');
     }
 
     public function reopen(Request $request, MessageThread $thread): RedirectResponse
@@ -147,7 +146,7 @@ class MessageController extends Controller
         Gate::authorize('close', $thread);
         $this->messages->reopen($thread, $request->user());
 
-        return redirect()->route('master.messages.show', $thread)->with('success', 'Percakapan dibuka kembali.');
+        return redirect()->route('master.messages.show', [$thread] + $this->listQuery($request))->with('success', 'Percakapan dibuka kembali.');
     }
 
     /** Pesan setelah id tertentu (polling 15 detik), sekaligus markRead. */
@@ -200,6 +199,56 @@ class MessageController extends Controller
     }
 
     // ------------------------------------------------------------------
+
+    /** Data daftar percakapan (kolom kiri) + filter. */
+    private function listData(Request $request): array
+    {
+        $viewer = $request->user();
+        $asms = $this->inbox->asmOptions();
+        $filters = $this->inbox->filters($request->query(), $asms);
+        $relatedModel = $filters['related'] ? $this->related->resolve($filters['related']['alias'], $filters['related']['id']) : null;
+
+        return [
+            'filters' => $filters,
+            // Link halaman tetap di URL saat ini (index atau percakapan yang sedang dibuka).
+            'threads' => $this->inbox->paginate($viewer, $filters, $request->url()),
+            'total' => $this->inbox->total($viewer),
+            'unreadTotal' => $this->messages->unreadCountFor($viewer),
+            'listQuery' => $this->listQuery($request),
+            'asmOptions' => $asms->mapWithKeys(fn (User $u) => [$u->id => $u->name.($u->trashed() || ! $u->is_active ? ' (nonaktif)' : '')])->all(),
+            'statuses' => MessageInboxService::STATUSES,
+            'categories' => MessageCategory::options(),
+            'listRelatedInfo' => $relatedModel ? $this->related->describe($relatedModel) : null,
+        ];
+    }
+
+    /** @return array<string, string> filter daftar dari query string saat ini (untuk dibawa ke link/redirect). */
+    private function listQuery(Request $request): array
+    {
+        return collect($request->query())
+            ->only(self::LIST_KEYS)
+            ->filter(fn ($v) => is_scalar($v) && trim((string) $v) !== '')
+            ->map(fn ($v) => (string) $v)
+            ->all();
+    }
+
+    /** Waktu relatif di daftar: "Baru saja", "5 menit lalu", "3 jam lalu"; lebih dari 1 hari: "12 Nov 2026". */
+    public static function relativeTime(?\DateTimeInterface $at): string
+    {
+        if (! $at) {
+            return '';
+        }
+        $local = CarbonImmutable::instance($at)->timezone('Asia/Jakarta');
+        $now = CarbonImmutable::now('Asia/Jakarta');
+        $minutes = (int) floor(max(0, $now->getTimestamp() - $local->getTimestamp()) / 60);
+
+        return match (true) {
+            $minutes < 1 => 'Baru saja',
+            $minutes < 60 => $minutes.' menit lalu',
+            $minutes < 1440 => intdiv($minutes, 60).' jam lalu',
+            default => $local->locale('id')->isoFormat('D MMM YYYY'),
+        };
+    }
 
     public static function dayKey(Message $message): string
     {
