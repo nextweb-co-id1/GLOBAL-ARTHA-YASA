@@ -26,8 +26,16 @@
     $actionLink = $action.' text-blue-700 hover:text-blue-900 focus-visible:ring-blue-700 dark:text-blue-400 dark:hover:text-blue-300 dark:focus-visible:ring-blue-500';
     $actionDanger = $action.' text-red-700 hover:text-red-800 focus-visible:ring-red-600 dark:text-red-400 dark:hover:text-red-300 dark:focus-visible:ring-red-400';
 
-    $hasFilters = collect($filters)->contains(fn ($value) => $value !== '');
+    $activeCount = collect($filters)->filter(fn ($value) => $value !== '')->count();
+    $hasFilters = $activeCount > 0;
     $today = SalesAreaRotation::today();
+
+    // Rotasi yang sudah diakhiri hari ini (tombol Akhiri): secara tanggal masih "berjalan"
+    // sampai akhir hari, tetapi ditampilkan sebagai berakhir dan tidak bisa diakhiri lagi.
+    $endedToday = fn (SalesAreaRotation $r) => $r->ended_by !== null && $r->end_date?->toDateString() === $today;
+    $statusOf = fn (SalesAreaRotation $r) => $endedToday($r)
+        ? ['label' => 'Berakhir hari ini', 'class' => $statusText[SalesAreaRotation::STATUS_FINISHED]]
+        : ['label' => $r->status_label, 'class' => $statusText[$r->status]];
 
     // Data dialog Akhiri / Hapus.
     $payload = fn (SalesAreaRotation $r) => [
@@ -44,13 +52,11 @@
             dialog: false,
             mode: 'end',
             target: { sales: '', area: '', start: '', endUrl: '', deleteUrl: '' },
-            endDate: @js($today),
             trigger: null,
             submitting: false,
             ask(mode, data, el) {
                 this.mode = mode;
                 this.target = data;
-                this.endDate = @js($today);
                 this.trigger = el;
                 this.submitting = false;
                 this.dialog = true;
@@ -141,11 +147,11 @@
 
         {{-- Kartu utama --}}
         <section aria-label="Daftar rotasi" class="{{ $card }} mt-6 p-4 sm:p-6">
+            {{-- Filter otomatis (query string, bisa di-bookmark); info jumlah ada di pagination di bawah. --}}
             <x-filter-bar :action="route('asm.sales-rotations.index')" label="Filter rotasi"
-                          grid="md:grid-cols-2 lg:grid-cols-4"
-                          :active="$hasFilters"
-                          :summary="'Menampilkan '.$num($rotations->total()).' dari '.$num($totalRotations).' rotasi'">
-                <x-filter-search name="q" :value="$filters['q']" placeholder="Nama sales atau username" />
+                          :active="$hasFilters" clear-label="Atur ulang" mobile-toggle :active-count="$activeCount"
+                          grid="md:grid-cols-2 lg:grid-cols-4">
+                <x-filter-search name="q" :value="$filters['q']" placeholder="Nama atau username sales" />
                 <div class="min-w-0">
                     <x-input-label for="filter-sales" value="Sales" />
                     <x-searchable-select
@@ -173,25 +179,26 @@
                 <div class="min-w-0">
                     <x-input-label for="filter-status" value="Status" />
                     <x-select-input id="filter-status" name="status" class="mt-1.5 block h-11 w-full">
-                        <option value="">Berjalan &amp; Terjadwal</option>
+                        <option value="">Berjalan &amp; Akan datang</option>
+                        <option value="semua" @selected($filters['status'] === 'semua')>Semua</option>
                         <option value="berjalan" @selected($filters['status'] === 'berjalan')>Berjalan</option>
-                        <option value="terjadwal" @selected($filters['status'] === 'terjadwal')>Terjadwal</option>
+                        <option value="terjadwal" @selected($filters['status'] === 'terjadwal')>Akan datang</option>
                         <option value="selesai" @selected($filters['status'] === 'selesai')>Selesai</option>
                     </x-select-input>
                 </div>
             </x-filter-bar>
 
             @if ($rotations->isEmpty())
-                <div class="-mx-4 mt-4 border-t border-slate-200 px-4 py-12 text-center sm:-mx-6 dark:border-slate-800">
+                <div class="px-4 py-12 text-center">
                     @if ($totalRotations === 0)
-                        <p class="text-sm text-slate-600 dark:text-slate-400">Belum ada rotasi area sales.</p>
+                        <p class="text-sm font-medium text-slate-900 dark:text-slate-100">Belum ada rotasi area sales.</p>
                         @if ($hasAreas)
                             <a href="{{ route('asm.sales-rotations.create') }}" class="{{ $btnPrimary }} mt-4">Tambah Rotasi</a>
                         @endif
                     @else
                         <p class="text-sm text-slate-600 dark:text-slate-400">Tidak ada rotasi yang cocok dengan filter.</p>
                         @if ($hasFilters)
-                            <a href="{{ route('asm.sales-rotations.index') }}" class="{{ $btnOutline }} mt-4">Reset filter</a>
+                            <a href="{{ route('asm.sales-rotations.index') }}" class="{{ $actionLink }} mt-2">Atur ulang</a>
                         @else
                             <a href="{{ route('asm.sales-rotations.index', ['status' => 'semua']) }}" class="{{ $btnOutline }} mt-4">Lihat semua rotasi</a>
                         @endif
@@ -199,7 +206,7 @@
                 </div>
             @else
                 {{-- Desktop & tablet (md ke atas): tabel --}}
-                <div class="-mx-4 mt-6 hidden overflow-x-auto sm:-mx-6 md:block">
+                <div class="-mx-4 mt-2 hidden overflow-x-auto sm:-mx-6 md:block">
                     <table class="w-full min-w-[880px] text-left text-sm">
                         <thead>
                             <tr class="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
@@ -229,7 +236,7 @@
                                     <td class="whitespace-nowrap px-3 py-3 text-slate-900 dark:text-slate-100">{{ $r->area?->name }}</td>
                                     <td class="whitespace-nowrap px-3 py-3 text-slate-600 dark:text-slate-400">{{ $r->period_label }}</td>
                                     <td class="min-w-[6.5rem] px-3 py-3 text-slate-600 dark:text-slate-400">{{ $r->duration_label }}</td>
-                                    <td class="whitespace-nowrap px-3 py-3 font-bold {{ $statusText[$r->status] }}">{{ $r->status_label }}</td>
+                                    <td class="whitespace-nowrap px-3 py-3 font-bold {{ $statusOf($r)['class'] }}">{{ $statusOf($r)['label'] }}</td>
                                     {{-- Catatan mengisi sisa lebar (max-w-0 + truncate), tidak pernah mendorong kolom Aksi. --}}
                                     <td class="w-full min-w-[5rem] max-w-0 px-3 py-3 text-slate-600 dark:text-slate-400">
                                         <p class="truncate" @if ($r->notes) title="{{ $r->notes }}" @endif>{{ $r->notes ?: '-' }}</p>
@@ -244,7 +251,7 @@
                 </div>
 
                 {{-- Mobile (di bawah md): kartu --}}
-                <ul class="mt-6 space-y-3 md:hidden">
+                <ul class="mt-4 space-y-3 md:hidden">
                     @foreach ($rotations as $r)
                         <li class="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/40">
                             <div class="flex items-start gap-3">
@@ -252,7 +259,7 @@
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-start justify-between gap-3">
                                         <p class="min-w-0 break-words font-bold text-slate-900 dark:text-slate-100">{{ $r->sales?->name }}</p>
-                                        <span class="shrink-0 text-sm font-bold {{ $statusText[$r->status] }}">{{ $r->status_label }}</span>
+                                        <span class="shrink-0 text-sm font-bold {{ $statusOf($r)['class'] }}">{{ $statusOf($r)['label'] }}</span>
                                     </div>
                                     <p class="mt-0.5 text-sm text-slate-600 dark:text-slate-400">{{ '@'.$r->sales?->username }} · {{ $r->area?->name }}</p>
                                 </div>
@@ -280,11 +287,8 @@
                     @endforeach
                 </ul>
 
-                @if ($rotations->hasPages())
-                    <div class="-mx-4 mt-6 border-t border-slate-200 px-4 pt-4 sm:-mx-6 sm:px-6 dark:border-slate-800">
-                        {{ $rotations->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'rotasi']) }}
-                    </div>
-                @endif
+                {{-- Paginasi global (sama dengan /asm/sales-accounts): info di kiri, kontrol di kanan. --}}
+                {{ $rotations->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'rotasi']) }}
             @endif
         </section>
 

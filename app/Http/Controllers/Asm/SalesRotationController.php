@@ -11,6 +11,7 @@ use App\Models\SalesAreaRotation;
 use App\Models\User;
 use App\Services\SalesRotationService;
 use App\Support\AsmScope;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,8 +32,9 @@ class SalesRotationController extends Controller
 {
     public const PER_PAGE = 15;
 
-    /** Nilai filter status di query string. Kosong = berjalan + terjadwal. */
+    /** Nilai filter status di query string. Kosong = berjalan + terjadwal (default), "semua" = semua status. */
     public const STATUS_FILTERS = [
+        'semua' => null,
         'berjalan' => SalesAreaRotation::STATUS_RUNNING,
         'terjadwal' => SalesAreaRotation::STATUS_SCHEDULED,
         'selesai' => SalesAreaRotation::STATUS_FINISHED,
@@ -55,14 +57,12 @@ class SalesRotationController extends Controller
         $rotations = SalesAreaRotation::query()
             ->select('sales_area_rotations.*')
             ->join('users as s', 's.id', '=', 'sales_area_rotations.sales_id')
-            ->join('areas', 'areas.id', '=', 'sales_area_rotations.area_id')
             ->ownedByAsm($asm->id)
             ->with(['sales:id,name,username,deleted_at', 'area:id,name'])
             ->when($filters['q'] !== '', function (Builder $q) use ($filters) {
                 $term = '%'.addcslashes($filters['q'], '%_\\').'%';
                 $q->where(fn (Builder $w) => $w
-                    ->where('areas.name', 'like', $term)
-                    ->orWhere('s.name', 'like', $term)
+                    ->where('s.name', 'like', $term)
                     ->orWhere('s.username', 'like', $term));
             })
             ->when($filters['area'] !== '', fn (Builder $q) => $q->where('sales_area_rotations.area_id', $filters['area']))
@@ -77,8 +77,10 @@ class SalesRotationController extends Controller
             ->paginate(self::PER_PAGE)
             ->withQueryString();
 
-        // Sales operasional milik ASM yang tidak punya rotasi berjalan hari ini.
+        // Sales operasional milik ASM yang tidak punya rotasi berjalan hari ini. Rotasi yang
+        // diakhiri hari ini (tombol Akhiri) tidak dihitung, jadi sales langsung "tanpa area".
         $assignedIds = SalesAreaRotation::query()->running()
+            ->where(fn (Builder $q) => $this->notEndedToday($q))
             ->whereIn('sales_id', $salesOptions->pluck('id'))
             ->distinct()
             ->pluck('sales_id');
@@ -93,7 +95,7 @@ class SalesRotationController extends Controller
                 'assigned'   => $salesOptions->count() - $unassigned->count(),
                 'sales'      => $salesOptions->count(),
                 'unassigned' => $unassigned->count(),
-                'scheduled'  => SalesAreaRotation::query()->ownedByAsm($asm->id)->scheduled()->count(),
+                'scheduled'  => SalesAreaRotation::query()->scheduled()->whereIn('sales_id', $salesOptions->pluck('id'))->count(),
             ],
             'unassignedSales' => $unassigned,
             'areaOptions'     => $areaOptions,
@@ -107,9 +109,21 @@ class SalesRotationController extends Controller
             return redirect()->route('asm.sales-rotations.index')->with('error', self::NO_AREA_MESSAGE);
         }
 
+        $salesId = is_scalar($request->query('sales_id')) && ctype_digit((string) $request->query('sales_id'))
+            ? (int) $request->query('sales_id')
+            : null;
+        $today = SalesAreaRotation::today();
+
+        // Sales yang rotasinya baru diakhiri hari ini masih tercatat sampai hari ini (tanggal
+        // inklusif), jadi rotasi barunya paling cepat mulai besok supaya tidak bentrok.
+        $endedToday = $salesId !== null && SalesAreaRotation::query()
+            ->where('sales_id', $salesId)
+            ->whereDate('end_date', $today)
+            ->exists();
+
         $rotation = new SalesAreaRotation([
-            'sales_id' => ctype_digit((string) $request->query('sales_id')) ? (int) $request->query('sales_id') : null,
-            'start_date' => SalesAreaRotation::today(),
+            'sales_id' => $salesId,
+            'start_date' => $endedToday ? CarbonImmutable::parse($today)->addDay()->toDateString() : $today,
         ]);
 
         return view('asm.sales-rotations.create', $this->formData($request->user(), $rotation));
@@ -168,12 +182,25 @@ class SalesRotationController extends Controller
     public function end(EndSalesRotationRequest $request, SalesAreaRotation $salesRotation): RedirectResponse
     {
         try {
+            // Tanpa end_date: tanggal selesai = hari ini (WIB). Dialog Akhiri tidak mengirim tanggal.
             $rotation = $this->service->end($salesRotation, $request->validated('end_date'), $request->user());
         } catch (ValidationException $e) {
             return back()->with('error', collect($e->errors())->flatten()->first());
         }
 
         return back()->with('success', $this->message($rotation, 'diakhiri'));
+    }
+
+    /**
+     * Rotasi yang TIDAK diakhiri hari ini lewat tombol Akhiri (ended_by terisi dan end_date = hari ini).
+     * Rotasi seperti itu secara tanggal masih "berjalan" sampai akhir hari, tetapi di halaman ini
+     * sales-nya dianggap sudah tanpa area.
+     */
+    private function notEndedToday(Builder $query): void
+    {
+        $query->whereNull('ended_by')
+            ->orWhereNull('end_date')
+            ->orWhereDate('end_date', '!=', SalesAreaRotation::today());
     }
 
     /** "Rotasi Andi di area Mojosari berhasil disimpan." */

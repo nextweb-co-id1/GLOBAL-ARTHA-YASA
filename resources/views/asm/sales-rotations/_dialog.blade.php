@@ -1,10 +1,10 @@
 {{--
-    Dialog konfirmasi rotasi sales (Alpine): "Akhiri" (dengan input tanggal selesai) dan "Hapus".
+    Dialog konfirmasi rotasi sales (Alpine): "Akhiri" (tanggal selesai = hari ini) dan "Hapus".
     Satu komponen dialog untuk kedua aksi, sama dengan dialog Rotasi Area ASM master.
     Mobile: panel muncul dari bawah; desktop: di tengah. Tutup dengan Escape, klik overlay, atau Batal.
 
     State induk: dialog, mode ('end' | 'delete'), target {sales, area, start, endUrl, deleteUrl},
-    endDate, submitting, close(), trap(), $refs.dialog.
+    submitting, close(), trap(), $refs.dialog.
 --}}
 @php
     $dialogBtn = 'inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 lg:h-10 dark:focus-visible:ring-offset-slate-900';
@@ -33,19 +33,18 @@
                 <p id="rotation-dialog-desc" class="mt-2 break-words text-sm text-slate-600 dark:text-slate-400">
                     Akhiri rotasi <span class="font-semibold text-slate-900 dark:text-slate-100" x-text="target.sales"></span>
                     di area <span class="font-semibold text-slate-900 dark:text-slate-100" x-text="target.area"></span>?
-                    Sales ini tidak punya area setelah tanggal tersebut, kecuali ada rotasi lain.
+                    Sales ini langsung dihitung tanpa area, kecuali punya rotasi lain.
                 </p>
 
-                <div class="mt-4">
-                    <x-input-label for="rotation-end-date" value="Tanggal selesai" />
-                    <x-text-input id="rotation-end-date" type="date" name="end_date" class="mt-1.5 block w-full" data-dialog-autofocus
-                                  x-model="endDate" x-bind:min="target.start" max="{{ \App\Models\SalesAreaRotation::today() }}" required />
-                    <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">Paling lambat hari ini, tidak sebelum tanggal mulai rotasi.</p>
-                </div>
+                {{-- Tanggal selesai selalu hari ini (WIB); server memakai hari ini bila end_date tidak dikirim. --}}
+                <dl class="mt-4 flex justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-800/50">
+                    <dt class="text-slate-500 dark:text-slate-400">Tanggal selesai</dt>
+                    <dd class="font-semibold text-slate-900 dark:text-slate-100">{{ \App\Models\SalesAreaRotation::formatDate(\Carbon\CarbonImmutable::parse(\App\Models\SalesAreaRotation::today())) }} (hari ini)</dd>
+                </dl>
 
                 <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     <button type="button" data-dialog-cancel x-on:click="close()" class="{{ $dialogOutline }}" x-bind:disabled="submitting">Batal</button>
-                    <button type="submit" class="{{ $dialogDanger }}" x-bind:disabled="submitting || ! endDate"
+                    <button type="submit" class="{{ $dialogDanger }}" x-bind:disabled="submitting"
                             x-text="submitting ? 'Memproses...' : 'Ya, akhiri'"></button>
                 </div>
             </form>

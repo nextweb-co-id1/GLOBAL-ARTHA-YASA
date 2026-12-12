@@ -23,6 +23,11 @@
 
     $selectedSales = (string) old('sales_id', $rotation->sales_id);
     $selectedArea = (string) old('area_id', $rotation->area_id);
+
+    // Opsi <x-searchable-select>: hanya sales aktif milik ASM & area ASM saat ini (dari controller).
+    $salesSelectOptions = $salesOptions->mapWithKeys(fn ($s) => [$s->id => $s->name.' ('.$s->username.')'])->all();
+    $salesNames = $salesOptions->pluck('name', 'id')->all();
+    $areaSelectOptions = $areaOptions->pluck('name', 'id')->all();
 @endphp
 
 <form method="POST" novalidate
@@ -30,11 +35,13 @@
       x-data="{
           sales: @js($selectedSales),
           info: @js($salesInfo),
+          names: @js($salesNames),
           submitting: false,
           get current() { return this.sales ? (this.info[this.sales]?.current ?? null) : null; },
           get active() { return this.sales ? (this.info[this.sales]?.active ?? null) : null; },
-          get salesName() { return this.$refs.salesSelect?.selectedOptions[0]?.dataset.name ?? ''; },
+          get salesName() { return this.sales ? (this.names[this.sales] ?? '') : ''; },
       }"
+      x-on:searchable-select:change="if ($event.detail.name === 'sales_id') sales = $event.detail.value"
       x-on:submit="submitting = true" x-on:pageshow.window="submitting = false">
     @csrf
     @unless ($isCreate)
@@ -65,12 +72,9 @@
                     <p class="{{ $readonly }}">{{ $rotation->sales?->name }} <span class="ml-1 text-slate-500 dark:text-slate-400">{{ '@'.$rotation->sales?->username }}</span></p>
                 @else
                     <x-input-label for="sales_id" value="Sales" />
-                    <x-select-input id="sales_id" name="sales_id" class="mt-1.5 block w-full" x-model="sales" x-ref="salesSelect" aria-describedby="sales-info">
-                        <option value="">Pilih sales</option>
-                        @foreach ($salesOptions as $s)
-                            <option value="{{ $s->id }}" data-name="{{ $s->name }}" @selected($selectedSales === (string) $s->id)>{{ $s->name }} ({{ $s->username }})</option>
-                        @endforeach
-                    </x-select-input>
+                    <x-searchable-select id="sales_id" name="sales_id" :options="$salesSelectOptions" :selected="$selectedSales"
+                                         placeholder="Pilih sales" empty-text="Tidak ada sales" :required="true"
+                                         aria-describedby="sales-info" class="mt-1.5" />
                     <p id="sales-info" class="{{ $hint }}" x-show="sales" x-cloak
                        x-text="current ? 'Saat ini bertugas di: ' + current.area + ' sejak ' + current.since : 'Saat ini belum bertugas di area mana pun'"></p>
                     @if ($salesOptions->isEmpty())
@@ -105,12 +109,8 @@
                     <p class="{{ $readonly }}">{{ $rotation->area?->name }}</p>
                 @else
                     <x-input-label for="area_id" value="Area" />
-                    <x-select-input id="area_id" name="area_id" class="mt-1.5 block w-full">
-                        <option value="">Pilih area</option>
-                        @foreach ($areaOptions as $area)
-                            <option value="{{ $area->id }}" @selected($selectedArea === (string) $area->id)>{{ $area->name }}</option>
-                        @endforeach
-                    </x-select-input>
+                    <x-searchable-select id="area_id" name="area_id" :options="$areaSelectOptions" :selected="$selectedArea"
+                                         placeholder="Pilih area" empty-text="Tidak ada area" :required="true" class="mt-1.5" />
                     <p class="{{ $hint }}">Hanya area yang Anda pegang saat ini.</p>
                     <x-input-error :messages="$errors->get('area_id')" class="mt-1.5" />
                 @endif

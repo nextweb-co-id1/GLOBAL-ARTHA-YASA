@@ -256,4 +256,193 @@ class SalesRotationsPageTest extends TestCase
             ->get(route('asm.sales-rotations.index', ['area' => '99999', 'sales' => '99999', 'status' => 'invalid']))
             ->assertOk();
     }
+
+    /** @test */
+    public function pagination_menampilkan_info_rentang_dan_membawa_filter(): void
+    {
+        foreach (range(1, 19) as $n) {
+            SalesAreaRotation::factory()->create([
+                'sales_id' => $this->sales->id,
+                'area_id' => $this->area->id,
+                'start_date' => now()->subYears(3)->addDays($n * 3)->toDateString(),
+                'end_date' => now()->subYears(3)->addDays($n * 3 + 1)->toDateString(),
+            ]);
+        }
+
+        $this->actingAs($this->asm)
+            ->get(route('asm.sales-rotations.index', ['status' => 'semua']))
+            ->assertOk()
+            ->assertViewHas('rotations', fn ($p) => $p instanceof \Illuminate\Pagination\LengthAwarePaginator && $p->total() === 20)
+            ->assertSee('Menampilkan 1–15 dari 20 rotasi')
+            ->assertSee('status=semua&amp;page=2', false)
+            ->assertSee('Atur ulang')
+            ->assertDontSee('rotasi ditemukan');
+
+        $this->actingAs($this->asm)
+            ->get(route('asm.sales-rotations.index', ['status' => 'semua', 'page' => 2]))
+            ->assertOk()
+            ->assertSee('Menampilkan 16–20 dari 20 rotasi');
+    }
+
+    /** @test */
+    public function default_status_berjalan_dan_akan_datang_semua_menampilkan_selesai(): void
+    {
+        $finishedSales = User::factory()->create([
+            'role' => User::ROLE_SALES, 'asm_id' => $this->asm->id, 'name' => 'Sales Riwayat Lama',
+            'is_active' => true, 'approval_status' => User::APPROVAL_APPROVED,
+        ]);
+        SalesAreaRotation::factory()->create([
+            'sales_id' => $finishedSales->id, 'area_id' => $this->area->id,
+            'start_date' => now()->subDays(60)->toDateString(), 'end_date' => now()->subDays(30)->toDateString(),
+        ]);
+
+        $this->actingAs($this->asm)->get(route('asm.sales-rotations.index'))
+            ->assertOk()->assertDontSee('Atur ulang')
+            ->assertViewHas('rotations', fn ($p) => $p->total() === 1 && $p->first()->is($this->rotation));
+        $this->actingAs($this->asm)->get(route('asm.sales-rotations.index', ['status' => 'semua']))
+            ->assertOk()->assertSee('Atur ulang')
+            ->assertViewHas('rotations', fn ($p) => $p->total() === 2);
+    }
+
+    /** @test */
+    public function rotasi_asm_lain_404_untuk_ubah_dan_akhiri_dan_id_tidak_valid(): void
+    {
+        $otherAsm = User::factory()->create(['role' => User::ROLE_ASM]);
+        $otherSales = User::factory()->create(['role' => User::ROLE_SALES, 'asm_id' => $otherAsm->id]);
+        $other = SalesAreaRotation::factory()->create([
+            'sales_id' => $otherSales->id, 'area_id' => $this->area->id,
+            'start_date' => now()->subDays(3)->toDateString(), 'end_date' => null,
+        ]);
+
+        $this->actingAs($this->asm)->put(route('asm.sales-rotations.update', $other), ['notes' => 'x'])->assertNotFound();
+        $this->actingAs($this->asm)->patch(route('asm.sales-rotations.end', $other))->assertNotFound();
+        $this->actingAs($this->asm)->get('/asm/sales-rotations/abc/edit')->assertNotFound();
+        $this->actingAs($this->asm)->patch('/asm/sales-rotations/999999/end')->assertNotFound();
+        $this->assertNull($other->fresh()->end_date);
+    }
+
+    /** @test */
+    public function akhiri_mengisi_tanggal_hari_ini_dan_sales_langsung_tanpa_area(): void
+    {
+        $this->actingAs($this->asm)->get(route('asm.sales-rotations.index'))
+            ->assertViewHas('stats', fn ($s) => $s['assigned'] === 1 && $s['unassigned'] === 0);
+
+        $this->actingAs($this->asm)
+            ->from(route('asm.sales-rotations.index'))
+            ->patch(route('asm.sales-rotations.end', $this->rotation))
+            ->assertRedirect(route('asm.sales-rotations.index'))
+            ->assertSessionHas('success');
+
+        $this->assertSame(SalesAreaRotation::today(), $this->rotation->fresh()->end_date->toDateString());
+
+        $this->actingAs($this->asm)->get(route('asm.sales-rotations.index'))
+            ->assertOk()
+            ->assertViewHas('stats', fn ($s) => $s['assigned'] === 0 && $s['unassigned'] === 1)
+            ->assertSee('Berakhir hari ini')
+            ->assertDontSee('Akhiri rotasi '.$this->sales->name)
+            ->assertSee('Tugaskan sekarang')
+            ->assertSee(route('asm.sales-rotations.create', ['sales_id' => $this->sales->id]), false);
+
+        // Form "Tugaskan sekarang": tanggal mulai default besok supaya tidak bentrok.
+        $this->actingAs($this->asm)->get(route('asm.sales-rotations.create', ['sales_id' => $this->sales->id]))
+            ->assertOk()
+            ->assertViewHas('rotation', fn ($r) => $r->start_date->toDateString()
+                === \Carbon\CarbonImmutable::parse(SalesAreaRotation::today())->addDay()->toDateString());
+    }
+
+    /** @test */
+    public function akhiri_hanya_untuk_rotasi_berjalan(): void
+    {
+        $scheduled = SalesAreaRotation::factory()->create([
+            'sales_id' => $this->sales->id, 'area_id' => $this->area->id,
+            'start_date' => now()->addDays(40)->toDateString(), 'end_date' => null,
+        ]);
+
+        $this->actingAs($this->asm)->from(route('asm.sales-rotations.index'))
+            ->patch(route('asm.sales-rotations.end', $scheduled))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Hanya rotasi yang sedang berjalan yang bisa diakhiri.');
+        $this->assertNull($scheduled->fresh()->end_date);
+    }
+
+    /** @test */
+    public function rotasi_bentrok_ditolak_dengan_pesan_jelas_dan_input_tetap(): void
+    {
+        $this->actingAs($this->asm)
+            ->from(route('asm.sales-rotations.create'))
+            ->post(route('asm.sales-rotations.store'), [
+                'sales_id' => $this->sales->id,
+                'area_id' => $this->area->id,
+                'start_date' => now()->addDays(2)->toDateString(),
+                'notes' => 'Catatan uji',
+            ])
+            ->assertRedirect(route('asm.sales-rotations.create'))
+            ->assertSessionHasErrors(['sales_id' => $this->sales->name.' masih bertugas di Test Area sampai sekarang.'])
+            ->assertSessionHasInput('notes', 'Catatan uji');
+
+        $this->assertSame(1, SalesAreaRotation::where('sales_id', $this->sales->id)->count());
+    }
+
+    /** @test */
+    public function tanggal_dan_pilihan_tidak_valid_tidak_menyebabkan_error_500(): void
+    {
+        $this->actingAs($this->asm)->from(route('asm.sales-rotations.create'))
+            ->post(route('asm.sales-rotations.store'), [
+                'sales_id' => 'abc', 'area_id' => ['x'], 'start_date' => '2026-02-30', 'end_date' => 'bukan-tanggal',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors(['sales_id', 'area_id', 'start_date', 'end_date']);
+
+        $this->actingAs($this->asm)->from(route('asm.sales-rotations.create'))
+            ->post(route('asm.sales-rotations.store'), [
+                'sales_id' => $this->sales->id, 'area_id' => $this->area->id,
+                'start_date' => now()->addDays(10)->toDateString(), 'end_date' => now()->addDays(5)->toDateString(),
+            ])
+            ->assertSessionHasErrors(['end_date' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.']);
+
+        $this->actingAs($this->asm)->patch(route('asm.sales-rotations.end', $this->rotation), ['end_date' => 'xx'])
+            ->assertSessionHasErrors('end_date');
+
+        $this->actingAs($this->asm)
+            ->get('/asm/sales-rotations?status[]=x&area[]=1&sales=abc&q[]=y&page=abc')
+            ->assertOk();
+    }
+
+    /** @test */
+    public function kartu_statistik_hanya_menghitung_sales_aktif_milik_asm(): void
+    {
+        $inactive = User::factory()->create([
+            'role' => User::ROLE_SALES, 'asm_id' => $this->asm->id,
+            'is_active' => false, 'approval_status' => User::APPROVAL_APPROVED,
+        ]);
+        SalesAreaRotation::factory()->create([
+            'sales_id' => $inactive->id, 'area_id' => $this->area->id,
+            'start_date' => now()->addDays(5)->toDateString(), 'end_date' => null,
+        ]);
+        SalesAreaRotation::factory()->create([
+            'sales_id' => $this->sales->id, 'area_id' => $this->area->id,
+            'start_date' => now()->addDays(40)->toDateString(), 'end_date' => null,
+        ]);
+
+        $this->actingAs($this->asm)->get(route('asm.sales-rotations.index'))
+            ->assertOk()
+            ->assertViewHas('stats', fn ($s) => $s['sales'] === 1 && $s['assigned'] === 1 && $s['scheduled'] === 1);
+    }
+
+    /** @test */
+    public function form_tambah_dan_ubah_memakai_searchable_select(): void
+    {
+        $scheduled = SalesAreaRotation::factory()->create([
+            'sales_id' => $this->sales->id, 'area_id' => $this->area->id,
+            'start_date' => now()->addDays(40)->toDateString(), 'end_date' => null,
+        ]);
+
+        foreach ([route('asm.sales-rotations.create'), route('asm.sales-rotations.edit', $scheduled)] as $url) {
+            $this->actingAs($this->asm)->get($url)
+                ->assertOk()
+                ->assertSee('name="sales_id"', false)
+                ->assertSee('data-searchable-select', false)
+                ->assertDontSee('<select id="sales_id"', false);
+        }
+    }
 }
