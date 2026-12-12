@@ -497,8 +497,18 @@
                 @endforeach
             </ul>
 
-            {{-- Pagination global --}}
-            {{ $items->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'mutasi']) }}
+        @endif
+        
+        {{-- Pagination global --}}
+        @if ($items->hasPages())
+            <div class="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
+                {{ $items->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'mutasi']) }}
+            </div>
+        @endif
+    </section>
+
+    {{-- 5. Pengajuan SKU dari Logistik --}}
+    <section
         @endif
     </section>
 
