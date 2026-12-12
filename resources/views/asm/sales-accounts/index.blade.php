@@ -25,10 +25,10 @@
 
     $hasFilters = collect($filters)->contains(fn ($v) => $v !== '');
     $kpis = [
-        ['label' => 'Total sales', 'value' => $stats['total'], 'class' => 'text-blue-700 dark:text-blue-400', 'note' => 'Semua pengajuan Anda', 'status' => ''],
-        ['label' => 'Aktif', 'value' => $stats['approved'], 'class' => 'text-emerald-700 dark:text-emerald-400', 'note' => 'Disetujui Master', 'status' => User::APPROVAL_APPROVED],
-        ['label' => 'Menunggu persetujuan', 'value' => $stats['pending'], 'class' => 'text-amber-700 dark:text-amber-400', 'note' => 'Belum bisa login', 'status' => User::APPROVAL_PENDING],
-        ['label' => 'Ditolak', 'value' => $stats['rejected'], 'class' => 'text-red-700 dark:text-red-400', 'note' => 'Perlu direvisi', 'status' => User::APPROVAL_REJECTED],
+        ['label' => 'Total sales', 'value' => $stats['total'], 'class' => 'text-blue-700 dark:text-blue-400', 'note' => 'Semua pengajuan Anda', 'approval' => ''],
+        ['label' => 'Aktif', 'value' => $stats['approved'], 'class' => 'text-emerald-700 dark:text-emerald-400', 'note' => 'Disetujui Master', 'approval' => User::APPROVAL_APPROVED],
+        ['label' => 'Menunggu persetujuan', 'value' => $stats['pending'], 'class' => 'text-amber-700 dark:text-amber-400', 'note' => 'Belum bisa login', 'approval' => User::APPROVAL_PENDING],
+        ['label' => 'Ditolak', 'value' => $stats['rejected'], 'class' => 'text-red-700 dark:text-red-400', 'note' => 'Perlu direvisi', 'approval' => User::APPROVAL_REJECTED],
     ];
     $kpiLink = 'block min-w-0 p-4 transition-colors hover:border-blue-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 sm:p-5 dark:hover:border-slate-600 dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-950';
 @endphp
@@ -54,11 +54,11 @@
             </p>
         @endunless
 
-        {{-- Kartu statistik (klik = filter status) --}}
+        {{-- Kartu statistik (klik = filter approval) --}}
         <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             @foreach ($kpis as $kpi)
-                <a href="{{ route('asm.sales-accounts.index', array_filter(['status' => $kpi['status']])) }}"
-                   @class([$card, $kpiLink, 'border-blue-700 ring-1 ring-blue-700 dark:border-blue-500 dark:ring-blue-500' => $filters['status'] === $kpi['status'] && $kpi['status'] !== ''])>
+                <a href="{{ route('asm.sales-accounts.index', array_filter(['approval' => $kpi['approval']])) }}"
+                   @class([$card, $kpiLink, 'border-blue-700 ring-1 ring-blue-700 dark:border-blue-500 dark:ring-blue-500' => $filters['approval'] === $kpi['approval'] && $kpi['approval'] !== ''])>
                     <p class="text-sm font-medium text-slate-600 dark:text-slate-400">{{ $kpi['label'] }}</p>
                     <p class="mt-1 text-3xl font-bold tabular-nums {{ $kpi['class'] }}">{{ $num($kpi['value']) }}</p>
                     <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $kpi['note'] }}</p>
@@ -67,33 +67,40 @@
         </div>
 
         {{-- Kartu utama --}}
-        <section aria-label="Daftar akun sales" class="{{ $card }}">
-            <div class="border-b border-slate-200 p-4 sm:p-6 dark:border-slate-800">
-                <x-filter-bar :action="route('asm.sales-accounts.index')" label="Filter akun sales"
-                              grid="md:grid-cols-2 lg:grid-cols-4"
-                              :active="$hasFilters"
-                              :summary="'Menampilkan '.$num($sales->total()).' dari '.$num($stats['total']).' akun'">
-                    <x-filter-search class="md:col-span-2" name="q" :value="$filters['q']" label="Cari" placeholder="Nama, username, atau no HP" />
-                    <div class="min-w-0">
-                        <x-input-label for="filter-area" value="Area" />
-                        <x-select-input id="filter-area" name="area" class="mt-1.5 block h-11 w-full">
-                            <option value="">Semua</option>
-                            @foreach ($areaOptions as $area)
-                                <option value="{{ $area->id }}" @selected($filters['area'] === (string) $area->id)>{{ $area->name }}</option>
-                            @endforeach
-                        </x-select-input>
-                    </div>
-                    <div class="min-w-0">
-                        <x-input-label for="filter-status" value="Status" />
-                        <x-select-input id="filter-status" name="status" class="mt-1.5 block h-11 w-full">
-                            <option value="">Semua</option>
-                            @foreach ($statuses as $value => $label)
-                                <option value="{{ $value }}" @selected($filters['status'] === $value)>{{ $label }}</option>
-                            @endforeach
-                        </x-select-input>
-                    </div>
-                </x-filter-bar>
-            </div>
+        <section aria-label="Daftar akun sales" class="{{ $card }} p-4 sm:p-6">
+            <x-filter-bar :action="route('asm.sales-accounts.index')" label="Filter akun sales"
+                          :active="$hasFilters">
+                <x-filter-search class="md:col-span-2" name="q" :value="$filters['q']" placeholder="Nama, username, atau no HP" />
+                <div class="min-w-0">
+                    <x-input-label for="filter-area" value="Area" />
+                    <x-searchable-select
+                        id="filter-area"
+                        name="area"
+                        :selected="$filters['area']"
+                        :options="$areaOptions->pluck('name', 'id')->prepend('Semua area', '')->all()"
+                        placeholder="Semua area"
+                        empty-text="Tidak ada area"
+                        class="mt-1.5"
+                    />
+                </div>
+                <div class="min-w-0">
+                    <x-input-label for="filter-status" value="Status" />
+                    <x-select-input id="filter-status" name="status" class="mt-1.5 block h-11 w-full">
+                        <option value="">Semua</option>
+                        <option value="aktif" @selected($filters['status'] === 'aktif')>Aktif</option>
+                        <option value="nonaktif" @selected($filters['status'] === 'nonaktif')>Nonaktif</option>
+                    </x-select-input>
+                </div>
+                <div class="min-w-0">
+                    <x-input-label for="filter-approval" value="Approval" />
+                    <x-select-input id="filter-approval" name="approval" class="mt-1.5 block h-11 w-full">
+                        <option value="">Semua</option>
+                        @foreach ($statuses as $value => $label)
+                            <option value="{{ $value }}" @selected($filters['approval'] === $value)>{{ $label }}</option>
+                        @endforeach
+                    </x-select-input>
+                </div>
+            </x-filter-bar>
 
             @if ($sales->isEmpty())
                 <div class="px-4 py-12 text-center">
@@ -105,11 +112,12 @@
                         @endif
                     @else
                         <p class="text-sm text-slate-600 dark:text-slate-400">Tidak ada akun yang cocok dengan filter.</p>
+                        <a href="{{ route('asm.sales-accounts.index') }}" class="mt-2 inline-flex min-h-[44px] items-center rounded text-sm font-medium text-blue-700 hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:min-h-0 dark:text-blue-400 dark:hover:text-blue-300 dark:focus-visible:ring-blue-500">Atur ulang</a>
                     @endif
                 </div>
             @else
                 {{-- Desktop & tablet (md ke atas): tabel. Scroll horizontal hanya di dalam kotak ini. --}}
-                <div class="hidden overflow-x-auto md:block">
+                <div class="-mx-4 mt-2 hidden overflow-x-auto sm:-mx-6 md:block">
                     <table class="w-full min-w-[820px] text-left text-sm" data-testid="sales-table">
                         <thead>
                             <tr class="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
@@ -118,6 +126,7 @@
                                 <th scope="col" class="px-3 py-3">Area</th>
                                 <th scope="col" class="px-3 py-3">No. HP</th>
                                 <th scope="col" class="px-3 py-3">Status</th>
+                                <th scope="col" class="px-3 py-3">Approval</th>
                                 <th scope="col" class="px-3 py-3">Diajukan</th>
                                 <th scope="col" class="py-3 pl-3 pr-6 text-right">Aksi</th>
                             </tr>
@@ -137,6 +146,7 @@
                                     </td>
                                     <td class="whitespace-nowrap px-3 py-3 text-slate-600 dark:text-slate-400">{{ $u->area?->name ?? '-' }}</td>
                                     <td class="whitespace-nowrap px-3 py-3 text-slate-600 dark:text-slate-400">{{ $u->phone ?? '-' }}</td>
+                                    <td class="whitespace-nowrap px-3 py-3 font-bold {{ $u->is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400' }}">{{ $u->is_active ? 'Aktif' : 'Nonaktif' }}</td>
                                     <td class="whitespace-nowrap px-3 py-3 font-bold {{ $statusText[$u->approval_status] ?? '' }}">{{ $statusLabel($u) }}</td>
                                     <td class="whitespace-nowrap px-3 py-3 tabular-nums text-slate-600 dark:text-slate-400">{{ $date($u->created_at) }}</td>
                                     <td class="whitespace-nowrap py-3 pl-3 pr-6 text-right">
@@ -154,7 +164,7 @@
                 </div>
 
                 {{-- Mobile (di bawah md): kartu --}}
-                <ul class="space-y-3 p-4 md:hidden">
+                <ul class="mt-4 space-y-3 md:hidden">
                     @foreach ($sales as $u)
                         <li class="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/40">
                             <div class="flex items-start gap-3">
@@ -178,6 +188,10 @@
                                     <dd class="min-w-0 text-right text-slate-900 dark:text-slate-100">{{ $u->phone ?? '-' }}</dd>
                                 </div>
                                 <div class="flex justify-between gap-4 px-3 py-2">
+                                    <dt class="text-slate-500 dark:text-slate-400">Status</dt>
+                                    <dd class="min-w-0 text-right font-bold {{ $u->is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400' }}">{{ $u->is_active ? 'Aktif' : 'Nonaktif' }}</dd>
+                                </div>
+                                <div class="flex justify-between gap-4 px-3 py-2">
                                     <dt class="text-slate-500 dark:text-slate-400">Diajukan</dt>
                                     <dd class="min-w-0 text-right tabular-nums text-slate-900 dark:text-slate-100">{{ $date($u->created_at) }}</dd>
                                 </div>
@@ -193,11 +207,8 @@
                     @endforeach
                 </ul>
 
-                @if ($sales->hasPages())
-                    <div class="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
-                        {{ $sales->onEachSide(1)->links('pagination.master') }}
-                    </div>
-                @endif
+                {{-- Paginasi global --}}
+                {{ $sales->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'akun']) }}
             @endif
         </section>
     </x-page-overlap>

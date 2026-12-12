@@ -42,16 +42,19 @@ class SalesAccountController extends Controller
         $mine = fn () => User::query()->where('role', User::ROLE_SALES)->where('asm_id', $asm->id);
 
         $get = fn (string $key) => is_scalar($request->query($key)) ? trim((string) $request->query($key)) : '';
+        
         // Pilihan area: area ASM saat ini + area sales miliknya (mis. area rotasi lama).
         $areaOptions = Area::query()
             ->whereIn('id', $scope->areaIds())
             ->orWhereIn('id', $mine()->whereNotNull('area_id')->select('area_id'))
             ->orderBy('name')
             ->get(['id', 'name']);
+        
         $filters = [
             'q' => mb_substr($get('q'), 0, 100),
             'area' => ctype_digit($get('area')) && $areaOptions->contains('id', (int) $get('area')) ? $get('area') : '',
-            'status' => array_key_exists($get('status'), self::STATUSES) ? $get('status') : '',
+            'status' => in_array($get('status'), ['aktif', 'nonaktif'], true) ? $get('status') : '',
+            'approval' => array_key_exists($get('approval'), self::STATUSES) ? $get('approval') : '',
         ];
 
         $sales = $mine()
@@ -64,7 +67,8 @@ class SalesAccountController extends Controller
                     ->orWhere('nickname', 'like', $term));
             })
             ->when($filters['area'] !== '', fn (Builder $q) => $q->where('area_id', $filters['area']))
-            ->when($filters['status'] !== '', fn (Builder $q) => $q->where('approval_status', $filters['status']))
+            ->when($filters['status'] !== '', fn (Builder $q) => $q->where('is_active', $filters['status'] === 'aktif'))
+            ->when($filters['approval'] !== '', fn (Builder $q) => $q->where('approval_status', $filters['approval']))
             ->with('area:id,name')
             ->orderByDesc('created_at')
             ->orderByDesc('id')

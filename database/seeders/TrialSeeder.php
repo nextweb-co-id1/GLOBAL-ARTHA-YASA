@@ -59,6 +59,7 @@ class TrialSeeder extends Seeder
         $this->seedMasterMessages();
         $this->seedMasterProducts();
         $this->seedMasterAsmRotations();
+        $this->seedAsmSalesAccounts(); // Sales untuk ASM (campuran status)
         $this->seedTrialSalesUsers(); // sebelum lokasi live supaya Sales trial ikut dapat titik live
         $this->seedMasterLiveLocations();
         $this->seedMasterOutlets();
@@ -1395,5 +1396,111 @@ class TrialSeeder extends Seeder
         
         $this->command->line("   ✓ {$skuCount} pengajuan SKU, {$requestCount} pengajuan stok");
         $this->command->info('   📊 Laporan Logistik siap ditest');
+    }
+
+    /**
+     * Seed akun Sales untuk ASM (halaman /asm/sales-accounts).
+     * Membuat 20+ Sales untuk asm1 dengan campuran status aktif/nonaktif dan approval menunggu/disetujui/ditolak.
+     * Aman dijalankan ulang: Sales trial milik ASM dihapus lalu dibuat ulang.
+     */
+    private function seedAsmSalesAccounts(): void
+    {
+        $this->command->info('👥 Seeding akun Sales untuk ASM (halaman Akun Sales ASM)...');
+
+        $asm1 = User::where('username', 'asm1')->first();
+        if (! $asm1) {
+            $this->command->warn('⚠️  User asm1 tidak ditemukan, skip seeding sales accounts');
+            return;
+        }
+
+        // Area ASM1 (dari rotasi atau yang ada)
+        $areas = Area::whereIn('name', ['Mojokerto Kota', 'Mojokerto Kabupaten', 'Jombang'])->get();
+        if ($areas->isEmpty()) {
+            $this->command->warn('⚠️  Area untuk asm1 tidak ditemukan');
+            return;
+        }
+
+        $master = User::where('role', User::ROLE_MASTER)->first();
+        $faker = Faker::create('id_ID');
+
+        // Hapus sales trial milik asm1 yang ada (dengan marker)
+        User::where('role', User::ROLE_SALES)
+            ->where('asm_id', $asm1->id)
+            ->where('notes', self::TRIAL_MARKER)
+            ->delete();
+
+        $salesData = [
+            // Aktif, disetujui (10 sales)
+            ['name' => 'Budi Santoso', 'username' => 'budi_sales', 'area' => 'Mojokerto Kota', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Siti Aminah', 'username' => 'siti_sales', 'area' => 'Mojokerto Kota', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Ahmad Yani', 'username' => 'ahmad_sales', 'area' => 'Mojokerto Kabupaten', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Rina Wati', 'username' => 'rina_sales', 'area' => 'Mojokerto Kabupaten', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Dedi Kurniawan', 'username' => 'dedi_sales', 'area' => 'Jombang', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Maya Sari', 'username' => 'maya_sales', 'area' => 'Jombang', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Hendra Gunawan', 'username' => 'hendra_sales', 'area' => 'Mojokerto Kota', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Lina Marlina', 'username' => 'lina_sales', 'area' => 'Mojokerto Kabupaten', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Rudi Hartono', 'username' => 'rudi_sales', 'area' => 'Jombang', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Dewi Lestari', 'username' => 'dewi_sales', 'area' => 'Mojokerto Kota', 'active' => true, 'approval' => User::APPROVAL_APPROVED],
+            
+            // Nonaktif, disetujui (3 sales)
+            ['name' => 'Eko Prasetyo', 'username' => 'eko_sales', 'area' => 'Mojokerto Kabupaten', 'active' => false, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Fitri Handayani', 'username' => 'fitri_sales', 'area' => 'Jombang', 'active' => false, 'approval' => User::APPROVAL_APPROVED],
+            ['name' => 'Guntur Wijaya', 'username' => 'guntur_sales', 'area' => 'Mojokerto Kota', 'active' => false, 'approval' => User::APPROVAL_APPROVED],
+            
+            // Menunggu approval (5 sales)
+            ['name' => 'Indah Permata', 'username' => 'indah_sales', 'area' => 'Mojokerto Kota', 'active' => true, 'approval' => User::APPROVAL_PENDING],
+            ['name' => 'Joko Susilo', 'username' => 'joko_sales', 'area' => 'Mojokerto Kabupaten', 'active' => true, 'approval' => User::APPROVAL_PENDING],
+            ['name' => 'Kartika Sari', 'username' => 'kartika_sales', 'area' => 'Jombang', 'active' => true, 'approval' => User::APPROVAL_PENDING],
+            ['name' => 'Lukman Hakim', 'username' => 'lukman_sales', 'area' => 'Mojokerto Kota', 'active' => true, 'approval' => User::APPROVAL_PENDING],
+            ['name' => 'Nurul Hidayah', 'username' => 'nurul_sales', 'area' => 'Mojokerto Kabupaten', 'active' => true, 'approval' => User::APPROVAL_PENDING],
+            
+            // Ditolak (3 sales)
+            ['name' => 'Oki Setiawan', 'username' => 'oki_sales', 'area' => 'Jombang', 'active' => true, 'approval' => User::APPROVAL_REJECTED],
+            ['name' => 'Putri Rahayu', 'username' => 'putri_sales', 'area' => 'Mojokerto Kota', 'active' => true, 'approval' => User::APPROVAL_REJECTED],
+            ['name' => 'Qori Maulana', 'username' => 'qori_sales', 'area' => 'Mojokerto Kabupaten', 'active' => true, 'approval' => User::APPROVAL_REJECTED],
+        ];
+
+        $count = 0;
+        foreach ($salesData as $data) {
+            $area = $areas->firstWhere('name', $data['area']);
+            if (! $area) {
+                continue;
+            }
+
+            $approvedAt = $data['approval'] === User::APPROVAL_APPROVED 
+                ? now()->subDays(rand(10, 60)) 
+                : null;
+
+            $rejectionNote = $data['approval'] === User::APPROVAL_REJECTED
+                ? 'Data tidak lengkap, silakan lengkapi NIK dan rekening bank.'
+                : null;
+
+            User::create([
+                'name' => $data['name'],
+                'username' => $data['username'],
+                'nickname' => explode(' ', $data['name'])[0],
+                'email' => $data['username'].'@trial.test',
+                'password' => Hash::make('password'),
+                'phone' => $faker->numerify('08##########'),
+                'nik' => $data['approval'] !== User::APPROVAL_REJECTED ? $faker->numerify('35##############') : null,
+                'bni_account_number' => $data['approval'] !== User::APPROVAL_REJECTED ? $faker->numerify('##########') : null,
+                'position' => 'Sales',
+                'role' => User::ROLE_SALES,
+                'area_id' => $area->id,
+                'asm_id' => $asm1->id,
+                'is_active' => $data['active'],
+                'approval_status' => $data['approval'],
+                'approved_by' => $approvedAt ? $master?->id : null,
+                'approved_at' => $approvedAt,
+                'rejection_note' => $rejectionNote,
+                'created_by' => $asm1->id,
+                'created_at' => now()->subDays(rand(1, 90)),
+                'notes' => self::TRIAL_MARKER,
+            ]);
+
+            $count++;
+        }
+
+        $this->command->info("   ✓ Dibuat {$count} akun Sales untuk asm1");
     }
 }
