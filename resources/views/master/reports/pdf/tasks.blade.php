@@ -8,11 +8,11 @@
 <tbody>
 @foreach($tasks as $task)
 <tr>
-<td class="number">{{ $task->scheduled_date->format('d/m/Y') }}</td>
-<td>{{ $task->user?->name ?? '-' }}</td>
+<td class="number">{{ $task->task_date?->format('d/m/Y') ?? '-' }}</td>
+<td>{{ $task->sales?->name ?? '-' }}</td>
 <td>{{ $task->outlet?->name ?? '-' }}</td>
-<td>{{ $task->outlet?->area?->name ?? '-' }}</td>
-<td>{{ $task->status->label() }}</td>
+<td>{{ $task->area?->name ?? $task->outlet?->area?->name ?? '-' }}</td>
+<td>{{ $task->effective_status_label }}</td>
 </tr>
 @endforeach
 </tbody>

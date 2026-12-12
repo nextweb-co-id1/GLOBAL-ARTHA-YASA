@@ -9,10 +9,13 @@
     - Di bawah filter (dipisah border): ringkasan "Menampilkan X dari Y ..." di kiri dan
       link "Hapus filter" di kanan (hanya jika ada filter aktif). Di mobile bertumpuk.
 
-    Props:
+    Props (semua opsional):
     - action    : URL halaman daftar (juga URL "Hapus filter" bila clear-url kosong).
+                  Default: url()->current().
     - clear-url : URL "Hapus filter" (opsional), mis. untuk tetap membawa tanggal terpilih.
-    - label     : aria-label form, mis. "Filter outlet".
+    - label     : aria-label form, mis. "Filter outlet". Default "Filter".
+    - id        : id <form> (opsional). Isi bila elemen di luar komponen perlu merujuk form
+                  (mis. tombol dengan atribut form="..."). Default: "filter-form-<hash>", unik per halaman.
     - active    : bool, ada filter aktif?
     - summary   : teks ringkasan (opsional), mis. "Menampilkan 12 dari 40 outlet".
     - hidden    : [name => value] parameter yang ikut dibawa tanpa kontrol di baris filter
@@ -38,8 +41,9 @@
         </x-filter-bar>
 --}}
 @props([
-    'action',
-    'label' => 'Filter',
+    'action' => null,
+    'label' => null,
+    'id' => null,
     'active' => false,
     'summary' => null,
     'hidden' => [],
@@ -52,7 +56,20 @@
 ])
 
 @php
-    $formId = 'filter-form-'.substr(md5($action.$label), 0, 8);
+    // Semua prop punya default aman: halaman boleh tidak mengirim action/label.
+    $action = filled($action) ? (string) $action : url()->current();
+    $label = filled($label) ? (string) $label : 'Filter';
+    $hidden = is_array($hidden) ? $hidden : [];
+    $activeCount = (int) $activeCount;
+
+    // ID form: pakai prop id bila ada; jika tidak, hash action + label + nama route, ditambah
+    // nomor urut per request supaya tetap unik bila ada lebih dari satu filter-bar di satu halaman.
+    $filterBarSeq = (int) request()->attributes->get('filter-bar.seq', 0) + 1;
+    request()->attributes->set('filter-bar.seq', $filterBarSeq);
+    $formId = filled($id)
+        ? (string) $id
+        : 'filter-form-'.substr(md5($action.'|'.$label.'|'.(request()->route()?->getName() ?? '')), 0, 8)
+            .($filterBarSeq > 1 ? '-'.$filterBarSeq : '');
 @endphp
 
 <div {{ $attributes }} @if ($mobileToggle) x-data="{ filtersOpen: false }" @endif>

@@ -172,10 +172,10 @@ trait ExportsReports
         $filters = $service->filters($request->query(), $this->reportScope($request));
 
         if ($filters['kind'] === 'detail') {
-            $items = $service->receivableDetail($filters)->get();
+            $items = $service->receivableDetail($filters); // Collection, bukan query builder
             $data = ['items' => $items, 'kind' => 'detail'];
         } else {
-            $items = $service->receivableSummary($filters)->get();
+            $items = $service->receivableSummary($filters); // Collection, bukan query builder
             $data = ['items' => $items, 'kind' => 'ringkasan'];
         }
 

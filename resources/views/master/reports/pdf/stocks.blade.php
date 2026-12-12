@@ -7,11 +7,19 @@
 <thead><tr><th>SKU</th><th>Produk</th><th>{{ $kind === 'konsinyasi' ? 'Outlet' : 'Area' }}</th><th class="text-right">Qty</th></tr></thead>
 <tbody>
 @foreach($stocks as $stock)
+{{-- Gudang: baris Product + alias area_name/stock_qty. Konsinyasi: model ConsignmentStock + relasi outlet/product. --}}
+@php
+    $isOutlet = $kind === 'konsinyasi';
+    $sku = $isOutlet ? $stock->product?->sku : $stock->sku;
+    $productName = $isOutlet ? $stock->product?->name : $stock->name;
+    $place = $isOutlet ? $stock->outlet?->name : $stock->area_name;
+    $qty = (int) ($isOutlet ? $stock->quantity : $stock->stock_qty);
+@endphp
 <tr>
-<td class="number small">{{ $stock->product_sku ?? '-' }}</td>
-<td>{{ Str::limit($stock->product_name ?? '-', 35) }}</td>
-<td>{{ $stock->area_name ?? $stock->outlet_name ?? '-' }}</td>
-<td class="text-right number">{{ $stock->quantity ?? 0 }}</td>
+<td class="number small">{{ $sku ?? '-' }}</td>
+<td>{{ Str::limit($productName ?? '-', 35) }}</td>
+<td>{{ $place ?? '-' }}</td>
+<td class="text-right number">{{ $qty }}</td>
 </tr>
 @endforeach
 </tbody>

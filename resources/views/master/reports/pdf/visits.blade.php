@@ -8,7 +8,7 @@
 <tbody>
 @foreach($visits as $visit)
 <tr>
-<td class="number small">{{ $visit->checkin_at->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}</td>
+<td class="number small">{{ $visit->check_in_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') ?? '-' }}</td>
 <td>{{ $visit->user?->name ?? '-' }}</td>
 <td>{{ $visit->outlet?->name ?? '-' }}</td>
 <td>{{ $visit->outlet?->area?->name ?? '-' }}</td>

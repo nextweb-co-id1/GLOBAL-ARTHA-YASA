@@ -48,13 +48,13 @@
             <tbody>
                 @foreach($orders as $order)
                 <tr>
-                    <td class="number">{{ $order->created_at }}</td>
+                    <td class="number">{{ $order->order_date?->format('d/m/Y') }}</td>
                     <td class="number">{{ $order->number }}</td>
-                    <td>{{ $order->outlet_name ?? '-' }}</td>
-                    <td>{{ $order->area_name ?? '-' }}</td>
-                    <td class="text-right number">{{ $order->items_count }}</td>
-                    <td class="text-right number">{{ number_format($order->subtotal_amount, 0, ',', '.') }}</td>
-                    <td>{{ $order->creator_name ?? '-' }}</td>
+                    <td>{{ $order->outlet?->name ?? '-' }}</td>
+                    <td>{{ $order->area?->name ?? '-' }}</td>
+                    <td class="text-right number">{{ (int) $order->items_count }}</td>
+                    <td class="text-right number">{{ number_format((int) $order->total, 0, ',', '.') }}</td>
+                    <td>{{ $order->creator?->name ?? '-' }}</td>
                     <td>{{ $order->status_label }}</td>
                     <td style="font-size: 7pt;">{{ Str::limit($order->notes ?? '', 50) }}</td>
                 </tr>
@@ -79,15 +79,15 @@
             <tbody>
                 @foreach($items as $item)
                 <tr>
-                    <td class="number">{{ $item->order_created_at }}</td>
-                    <td class="number">{{ $item->order_number }}</td>
-                    <td>{{ $item->outlet_name }}</td>
-                    <td class="number" style="font-size: 7pt;">{{ $item->product_sku }}</td>
-                    <td>{{ Str::limit($item->product_name, 25) }}</td>
-                    <td class="text-right number">{{ $item->quantity }}</td>
-                    <td class="text-right number">{{ number_format($item->unit_price, 0, ',', '.') }}</td>
-                    <td class="text-right number">{{ number_format($item->subtotal_amount, 0, ',', '.') }}</td>
-                    <td style="font-size: 7pt;">{{ $item->order_status_label }}</td>
+                    <td class="number">{{ $item->order?->order_date?->format('d/m/Y') }}</td>
+                    <td class="number">{{ $item->order?->number }}</td>
+                    <td>{{ $item->order?->outlet?->name ?? '-' }}</td>
+                    <td class="number" style="font-size: 7pt;">{{ $item->product?->sku ?? '-' }}</td>
+                    <td>{{ Str::limit($item->product?->name ?? '-', 25) }}</td>
+                    <td class="text-right number">{{ (int) $item->quantity }}</td>
+                    <td class="text-right number">{{ number_format((int) $item->unit_price, 0, ',', '.') }}</td>
+                    <td class="text-right number">{{ number_format((int) $item->line_total, 0, ',', '.') }}</td>
+                    <td style="font-size: 7pt;">{{ $item->order?->status_label }}</td>
                 </tr>
                 @endforeach
             </tbody>
