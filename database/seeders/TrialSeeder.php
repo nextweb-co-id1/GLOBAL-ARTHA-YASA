@@ -58,6 +58,7 @@ class TrialSeeder extends Seeder
         $this->seedMasterOutlets();
         $this->seedMasterDailyTasks();
         $this->seedMasterProductSales();
+        $this->seedMasterLogisticsReport();
 
         $this->command->newLine();
         $this->command->info('✅ Seeding data trial selesai!');
@@ -1114,5 +1115,34 @@ class TrialSeeder extends Seeder
         $activeCount = collect($users)->where('is_active', true)->count();
 
         $this->command->info("📈 Total: {$asmCount} ASM, {$logistikCount} Logistik ({$activeCount} aktif)");
+    }
+
+    /**
+     * Seed data untuk halaman Laporan Logistik Master (/master/logistics-report).
+     * Membuat stock movements 60 hari terakhir dengan pagination.
+     * Aman dijalankan ulang (data idempotent dari seedMasterProductSales).
+     */
+    private function seedMasterLogisticsReport(): void
+    {
+        $this->command->info('📊 Seeding data untuk halaman Laporan Logistik Master...');
+
+        // Data mutasi stok sudah dibuat oleh seedMasterProductSales() lewat OrderService
+        $movementCount = DB::table('stock_movements')
+            ->whereBetween('created_at', [now()->subDays(60)->startOfDay(), now()->endOfDay()])
+            ->count();
+
+        if ($movementCount >= 20) {
+            $this->command->line("   ✓ {$movementCount} mutasi stok (dari orders & stock requests)");
+        } else {
+            $this->command->warn("   ⚠️  Hanya {$movementCount} mutasi (perlu ≥20 untuk pagination)");
+        }
+
+        // Hitung pengajuan SKU & stok
+        $logistik = User::where('role', User::ROLE_LOGISTIK)->first();
+        $skuCount = $logistik ? Product::whereBetween('created_at', [now()->subDays(60)->startOfDay(), now()->endOfDay()])->where('created_by', $logistik->id)->count() : 0;
+        $requestCount = StockRequest::whereBetween('created_at', [now()->subDays(60)->startOfDay(), now()->endOfDay()])->count();
+        
+        $this->command->line("   ✓ {$skuCount} pengajuan SKU, {$requestCount} pengajuan stok");
+        $this->command->info('   📊 Laporan Logistik siap ditest');
     }
 }

@@ -497,11 +497,8 @@
                 @endforeach
             </ul>
 
-            @if ($items->hasPages())
-                <div class="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
-                    {{ $items->onEachSide(1)->links('pagination.master') }}
-                </div>
-            @endif
+            {{-- Pagination global --}}
+            {{ $items->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'mutasi']) }}
         @endif
     </section>
 
