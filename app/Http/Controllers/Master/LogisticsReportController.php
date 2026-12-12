@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
 use App\Models\Area;
+use App\Models\Product;
 use App\Services\LogisticsReportService;
 use App\Services\MasterDashboardService;
 use Illuminate\Http\Request;
@@ -22,19 +23,23 @@ class LogisticsReportController extends Controller
     {
         $areas = Area::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $creators = $report->creators();
+        $products = Product::query()->orderBy('sku')->get(['id', 'sku', 'name']);
         $filters = $report->filters($request->query(), $areas, $creators);
+        $stockRequestFilters = $report->stockRequestFilters($request->query());
+        $allFilters = $filters + $stockRequestFilters;
 
         return view('master.logistics-report.index', [
-            'filters' => $filters,
+            'filters' => $allFilters,
             'areas' => $areas,
             'creators' => $creators,
+            'products' => $products,
             'periods' => MasterDashboardService::PERIODS,
             'types' => LogisticsReportService::TYPE_LABELS,
             'summary' => $report->summary($filters['from'], $filters['to'], $filters['area']),
             'history' => $report->history($filters),
             'submissions' => $report->submissions($filters['from'], $filters['to']),
-            'stockRequests' => $report->stockRequests($filters['from'], $filters['to'], $filters['area']),
-            'shipments' => $report->shipments($filters['from'], $filters['to'], $filters['area']),
+            'stockRequests' => $report->stockRequests($allFilters),
+            'shipments' => $report->shipments($filters),
         ]);
     }
 }

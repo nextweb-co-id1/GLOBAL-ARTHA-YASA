@@ -120,12 +120,13 @@
 
                 <div class="min-w-0 sm:w-48">
                     <label for="filter-area" class="{{ $filterLabel }}">Area</label>
-                    <x-select-input id="filter-area" name="area" class="mt-1 block w-full" x-on:change="submit()">
-                        <option value="">Semua area</option>
-                        @foreach ($areas as $area)
-                            <option value="{{ $area->id }}" @selected($filters['area'] === $area->id)>{{ $area->name }}</option>
-                        @endforeach
-                    </x-select-input>
+                    <x-searchable-select 
+                        id="filter-area" 
+                        name="area" 
+                        :options="$areas->pluck('name', 'id')->prepend('Semua area', '')" 
+                        :selected="(string) ($filters['area'] ?? '')"
+                        class="mt-1 w-full"
+                        x-on:change="submit()" />
                 </div>
 
                 {{-- Pilih tanggal: dari – sampai --}}
@@ -241,12 +242,11 @@
         <div class="{{ $cardHeader }}">
             <h2 id="pengiriman" class="{{ $cardTitle }}">Pengiriman ke outlet</h2>
             <p class="{{ $cardDesc }}">
-                Barang keluar dari stok area pada periode terpilih: {{ $num($shipments['documents']) }} dokumen, {{ $num($shipments['quantity']) }} unit.
-                Menampilkan maksimal {{ \App\Services\LogisticsReportService::SHIPMENT_LIMIT }} terbaru.
+                Barang keluar dari stok area pada periode terpilih, dikelompokkan per dokumen (order dan titip konsinyasi).
             </p>
         </div>
 
-        @if ($shipments['rows'] === [])
+        @if ($shipments->isEmpty())
             <p class="{{ $emptyText }}">Belum ada pengiriman pada periode ini.</p>
         @else
             <div class="hidden overflow-x-auto lg:block">
@@ -263,7 +263,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                        @foreach ($shipments['rows'] as $sh)
+                        @foreach ($shipments as $sh)
                             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                                 <td class="whitespace-nowrap py-3 pl-5 pr-3 tabular-nums text-slate-600 dark:text-slate-400">{{ $dateTime($sh['date']) }}</td>
                                 <td class="whitespace-nowrap px-3 py-3 font-semibold text-slate-900 dark:text-slate-100">{{ $sh['type_label'] }}</td>
@@ -279,7 +279,7 @@
             </div>
 
             <ul class="divide-y divide-slate-100 lg:hidden dark:divide-slate-800">
-                @foreach ($shipments['rows'] as $sh)
+                @foreach ($shipments as $sh)
                     <li class="px-5 py-3">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
@@ -293,6 +293,13 @@
                 @endforeach
             </ul>
         @endif
+        
+        {{-- Pagination untuk shipments --}}
+        @if ($shipments->hasPages())
+            <div class="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
+                {{ $shipments->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'pengiriman']) }}
+            </div>
+        @endif
     </section>
 
     {{-- 3b. Pengajuan stok (input / edit) --}}
@@ -300,15 +307,58 @@
         <div class="{{ $cardHeader }} flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div class="min-w-0">
                 <h2 id="pengajuan-stok" class="{{ $cardTitle }}">Pengajuan stok</h2>
-                <p class="{{ $cardDesc }}">Input dan edit stok dari Logistik pada periode terpilih, maksimal {{ \App\Services\LogisticsReportService::STOCK_REQUEST_LIMIT }} terbaru. Stok berubah setelah disetujui.</p>
+                <p class="{{ $cardDesc }}">Input dan edit stok dari Logistik pada periode terpilih. Stok berubah setelah disetujui.</p>
             </div>
             @if ($stockRequests->isNotEmpty())
                 <a href="{{ route('master.approvals.index') }}" class="{{ $link }} inline-flex min-h-[44px] shrink-0 items-center text-sm sm:min-h-0">Buka Approval</a>
             @endif
         </div>
 
+        {{-- Filter untuk pengajuan stok --}}
+        <div class="border-b border-slate-200 p-4 sm:p-6 dark:border-slate-800">
+            <form method="GET" action="{{ route('master.logistics-report.index') }}" 
+                  x-data="{ submit() { this.$nextTick(() => this.$root.requestSubmit()); } }"
+                  class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                @foreach ($headerParams as $name => $value)
+                    <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                @endforeach
+                @foreach ($historyParams as $name => $value)
+                    <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                @endforeach
+
+                <div class="min-w-0">
+                    <x-input-label for="filter-sr-status" value="Status" />
+                    <x-select-input id="filter-sr-status" name="sr_status" class="mt-1.5 block h-11 w-full" x-on:change="submit()">
+                        <option value="">Semua</option>
+                        @foreach (\App\Enums\RequestStatus::cases() as $status)
+                            <option value="{{ $status->value }}" @selected($filters['sr_status'] === $status->value)>{{ $status->label() }}</option>
+                        @endforeach
+                    </x-select-input>
+                </div>
+
+                <div class="min-w-0">
+                    <x-input-label for="filter-sr-type" value="Jenis" />
+                    <x-select-input id="filter-sr-type" name="sr_type" class="mt-1.5 block h-11 w-full" x-on:change="submit()">
+                        <option value="">Semua</option>
+                        @foreach (\App\Enums\StockRequestType::cases() as $type)
+                            <option value="{{ $type->value }}" @selected($filters['sr_type'] === $type->value)>{{ $type->label() }}</option>
+                        @endforeach
+                    </x-select-input>
+                </div>
+
+                @if ($filters['sr_status'] !== '' || $filters['sr_type'] !== '')
+                    <div class="flex items-end">
+                        <a href="{{ route('master.logistics-report.index', $headerParams + $historyParams) }}" 
+                           class="{{ $link }} inline-flex h-11 items-center text-sm">Hapus filter</a>
+                    </div>
+                @endif
+            </form>
+        </div>
+
         @if ($stockRequests->isEmpty())
-            <p class="{{ $emptyText }}">Belum ada pengajuan stok pada periode ini.</p>
+            <p class="{{ $emptyText }}">
+                {{ ($filters['sr_status'] !== '' || $filters['sr_type'] !== '') ? 'Tidak ada pengajuan stok yang cocok dengan filter pada periode ini.' : 'Belum ada pengajuan stok pada periode ini.' }}
+            </p>
         @else
             {{-- Desktop --}}
             <div class="hidden overflow-x-auto lg:block">
@@ -367,6 +417,13 @@
                 @endforeach
             </ul>
         @endif
+        
+        {{-- Pagination untuk stock requests --}}
+        @if ($stockRequests->hasPages())
+            <div class="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
+                {{ $stockRequests->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'pengajuan']) }}
+            </div>
+        @endif
     </section>
 
     {{-- 4. Riwayat mutasi stok --}}
@@ -379,9 +436,9 @@
         <div class="border-b border-slate-200 p-4 sm:p-6 dark:border-slate-800">
             <x-filter-bar :action="route('master.logistics-report.index')" label="Filter riwayat mutasi"
                           grid="md:grid-cols-2 lg:grid-cols-4"
-                          :hidden="$headerParams + ($filters['product'] ? ['produk' => $filters['product']] : [])"
+                          :hidden="$headerParams + ['sr_status' => $filters['sr_status'], 'sr_type' => $filters['sr_type']]"
                           :active="$history['filtered']"
-                          :clear-url="route('master.logistics-report.index', $headerParams)"
+                          :clear-url="route('master.logistics-report.index', $headerParams + ['sr_status' => $filters['sr_status'], 'sr_type' => $filters['sr_type']])"
                           :summary="'Menampilkan '.$num($items->total()).' dari '.$num($history['total']).' mutasi'">
                 <x-filter-search class="md:col-span-2" name="q" :value="$filters['q']" label="Cari produk" placeholder="SKU atau nama produk" />
                 <div class="min-w-0">
@@ -496,7 +553,6 @@
                     </li>
                 @endforeach
             </ul>
-
         @endif
         
         {{-- Pagination global --}}
@@ -504,11 +560,6 @@
             <div class="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
                 {{ $items->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'mutasi']) }}
             </div>
-        @endif
-    </section>
-
-    {{-- 5. Pengajuan SKU dari Logistik --}}
-    <section
         @endif
     </section>
 

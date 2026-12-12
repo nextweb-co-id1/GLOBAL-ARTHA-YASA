@@ -301,18 +301,23 @@ class LogisticsReportService
     // PENGAJUAN STOK (input / edit, diputuskan di halaman Approval)
     // =========================================================================
 
-    public const STOCK_REQUEST_LIMIT = 10;
+    public const STOCK_REQUEST_PER_PAGE = 15;
 
     /**
-     * Pengajuan stok terbaru di periode (dan area), maks. STOCK_REQUEST_LIMIT.
+     * Pengajuan stok terbaru di periode (dan area) dengan pagination dan filter tambahan.
      *
-     * @return Collection<int, StockRequest>
+     * @param  array<string, mixed>  $filters  hasil stockRequestFilters()
+     * @return LengthAwarePaginator
      */
-    public function stockRequests(Carbon $from, Carbon $to, ?int $areaId): Collection
+    public function stockRequests(array $filters): LengthAwarePaginator
     {
+        $range = self::utcRange($filters['from'], $filters['to']);
+
         return StockRequest::query()
-            ->whereBetween('created_at', self::utcRange($from, $to))
-            ->when($areaId !== null, fn (Builder $q) => $q->where('area_id', $areaId))
+            ->whereBetween('created_at', $range)
+            ->when($filters['area'] !== null, fn (Builder $q) => $q->where('area_id', $filters['area']))
+            ->when($filters['sr_status'] !== '', fn (Builder $q) => $q->where('status', $filters['sr_status']))
+            ->when($filters['sr_type'] !== '', fn (Builder $q) => $q->where('type', $filters['sr_type']))
             ->with([
                 'product' => fn ($q) => $q->select('id', 'sku', 'name', 'unit', 'deleted_at'),
                 'area:id,name',
@@ -320,52 +325,67 @@ class LogisticsReportService
             ])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->limit(self::STOCK_REQUEST_LIMIT)
-            ->get();
+            ->paginate(self::STOCK_REQUEST_PER_PAGE, pageName: 'page_sr')
+            ->withQueryString();
+    }
+
+    /**
+     * Filter untuk pengajuan stok.
+     *
+     * @param  array<string, mixed>  $query
+     * @return array<string, mixed>
+     */
+    public function stockRequestFilters(array $query): array
+    {
+        $get = fn (string $key) => is_scalar($query[$key] ?? null) ? trim((string) $query[$key]) : '';
+
+        $status = $get('sr_status');
+        $type = $get('sr_type');
+
+        return [
+            'sr_status' => in_array($status, \App\Enums\RequestStatus::values()) ? $status : '',
+            'sr_type' => in_array($type, \App\Enums\StockRequestType::values()) ? $type : '',
+        ];
     }
 
     // =========================================================================
     // PENGIRIMAN (barang keluar ke outlet, per dokumen)
     // =========================================================================
 
-    public const SHIPMENT_LIMIT = 15;
+    public const SHIPMENT_PER_PAGE = 15;
 
     /**
-     * Pengiriman di periode (dan area): mutasi keluar (order, titip konsinyasi) dikelompokkan per
-     * dokumen sumber, terbaru dulu, maks. SHIPMENT_LIMIT. Total dihitung dari seluruh periode.
+     * Pengiriman di periode (dan area) dengan pagination: mutasi keluar (order, titip konsinyasi) 
+     * dikelompokkan per dokumen sumber, terbaru dulu.
      *
-     * @return array{rows: list<array{date: \Carbon\CarbonInterface, type: string, type_label: string, number: string, outlet: ?string, area: ?string, sku_count: int, quantity: int}>, documents: int, quantity: int}
+     * @param  array<string, mixed>  $filters  hasil filters()
+     * @return LengthAwarePaginator
      */
-    public function shipments(Carbon $from, Carbon $to, ?int $areaId): array
+    public function shipments(array $filters): LengthAwarePaginator
     {
-        $range = self::utcRange($from, $to);
+        $range = self::utcRange($filters['from'], $filters['to']);
         $types = array_map(fn (StockMovementType $t) => $t->value, self::OUT_TYPES);
-        $base = fn () => $this->movements($range, $areaId)
+        $base = fn () => $this->movements($range, $filters['area'])
             ->whereIn('type', $types)
             ->whereNotNull('reference_id');
-
-        $totals = DB::query()->fromSub(
-            $base()->selectRaw('reference_type, reference_id, SUM(ABS(quantity)) as qty')->groupBy('reference_type', 'reference_id'),
-            't'
-        )->selectRaw('COUNT(*) as documents, COALESCE(SUM(qty), 0) as quantity')->first();
 
         $groups = $base()
             ->selectRaw('reference_type, reference_id, type, area_id, MAX(created_at) as shipped_at,
                 COUNT(DISTINCT product_id) as sku_count, SUM(ABS(quantity)) as qty')
             ->groupBy('reference_type', 'reference_id', 'type', 'area_id')
             ->orderByDesc('shipped_at')
-            ->limit(self::SHIPMENT_LIMIT)
-            ->get();
+            ->paginate(self::SHIPMENT_PER_PAGE, pageName: 'page_sh')
+            ->withQueryString();
 
         $orders = Order::query()->with('outlet:id,name')
-            ->whereIn('id', $groups->where('type', StockMovementType::Order->value)->pluck('reference_id'))
+            ->whereIn('id', collect($groups->items())->where('type', StockMovementType::Order->value)->pluck('reference_id'))
             ->get(['id', 'number', 'outlet_id'])->keyBy('id');
         $documents = ConsignmentDocument::query()->with('outlet:id,name')
-            ->whereIn('id', $groups->where('type', StockMovementType::KonsinyasiTitip->value)->pluck('reference_id'))
+            ->whereIn('id', collect($groups->items())->where('type', StockMovementType::KonsinyasiTitip->value)->pluck('reference_id'))
             ->get(['id', 'number', 'outlet_id'])->keyBy('id');
-        $areaNames = Area::query()->whereIn('id', $groups->pluck('area_id')->unique())->pluck('name', 'id');
+        $areaNames = Area::query()->whereIn('id', collect($groups->items())->pluck('area_id')->unique())->pluck('name', 'id');
 
-        $rows = $groups->map(function (object $g) use ($orders, $documents, $areaNames) {
+        $groups->getCollection()->transform(function (object $g) use ($orders, $documents, $areaNames) {
             $isOrder = $g->type === StockMovementType::Order->value;
             $ref = $isOrder ? $orders->get($g->reference_id) : $documents->get($g->reference_id);
 
@@ -379,9 +399,9 @@ class LogisticsReportService
                 'sku_count' => (int) $g->sku_count,
                 'quantity' => (int) $g->qty,
             ];
-        })->values()->all();
+        });
 
-        return ['rows' => $rows, 'documents' => (int) ($totals->documents ?? 0), 'quantity' => (int) ($totals->quantity ?? 0)];
+        return $groups;
     }
 
     // =========================================================================

@@ -50,9 +50,10 @@ class LogisticsShipmentTest extends TestCase
             ->get(route('master.logistics-report.index', ['periode' => 'bulan_ini']))
             ->assertOk()
             ->assertSee('Pengiriman ke outlet')
-            ->assertSee('2 dokumen, 12 unit')
             ->assertSee($order->number)
             ->assertSee($titip->number)
-            ->assertSee('Toko Makmur Jaya');
+            ->assertSee('Toko Makmur Jaya')
+            ->assertSee('Order')
+            ->assertSee('Titip konsinyasi');
     }
 }

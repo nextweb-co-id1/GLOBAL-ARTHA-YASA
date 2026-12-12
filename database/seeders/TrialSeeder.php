@@ -1119,7 +1119,7 @@ class TrialSeeder extends Seeder
 
     /**
      * Seed data untuk halaman Laporan Logistik Master (/master/logistics-report).
-     * Membuat stock movements 60 hari terakhir dengan pagination.
+     * Membuat stock movements, stock requests, dan shipments 60 hari terakhir dengan pagination.
      * Aman dijalankan ulang (data idempotent dari seedMasterProductSales).
      */
     private function seedMasterLogisticsReport(): void
@@ -1137,8 +1137,75 @@ class TrialSeeder extends Seeder
             $this->command->warn("   ⚠️  Hanya {$movementCount} mutasi (perlu ≥20 untuk pagination)");
         }
 
-        // Hitung pengajuan SKU & stok
+        // Tambahkan pengajuan stok dengan berbagai status
         $logistik = User::where('role', User::ROLE_LOGISTIK)->first();
+        $master = User::where('role', User::ROLE_MASTER)->first();
+        
+        if ($logistik && $master) {
+            $areas = Area::where('is_active', true)->limit(3)->get();
+            $products = Product::where('approval_status', \App\Enums\ProductApprovalStatus::Approved)
+                ->where('is_active', true)
+                ->inRandomOrder()
+                ->limit(10)
+                ->get();
+
+            $existingRequestCount = StockRequest::whereBetween('created_at', [now()->subDays(60)->startOfDay(), now()->endOfDay()])->count();
+            $neededRequests = max(0, 25 - $existingRequestCount);
+
+            if ($neededRequests > 0) {
+                for ($i = 0; $i < $neededRequests; $i++) {
+                    $product = $products->random();
+                    $area = $areas->random();
+                    $type = fake()->randomElement([\App\Enums\StockRequestType::Input, \App\Enums\StockRequestType::Edit]);
+                    $status = fake()->randomElement([\App\Enums\RequestStatus::Pending, \App\Enums\RequestStatus::Approved, \App\Enums\RequestStatus::Rejected]);
+                    
+                    $currentStock = DB::table('product_stocks')
+                        ->where('product_id', $product->id)
+                        ->where('area_id', $area->id)
+                        ->value('quantity') ?? 0;
+
+                    $request = StockRequest::create([
+                        'type' => $type,
+                        'product_id' => $product->id,
+                        'area_id' => $area->id,
+                        'quantity' => $type === \App\Enums\StockRequestType::Input ? fake()->numberBetween(10, 100) : fake()->numberBetween(0, 200),
+                        'stock_at_request' => $currentStock,
+                        'reason' => fake()->randomElement(['Stok menipis', 'Produk laku keras', 'Restock rutin', 'Koreksi stok']),
+                        'status' => $status,
+                        'submitted_by' => $logistik->id,
+                        'decided_by' => $status !== \App\Enums\RequestStatus::Pending ? $master->id : null,
+                        'decided_at' => $status !== \App\Enums\RequestStatus::Pending ? now()->subDays(fake()->numberBetween(1, 30)) : null,
+                        'rejection_note' => $status === \App\Enums\RequestStatus::Rejected ? fake()->randomElement(['Stok masih cukup', 'Belum waktunya restock', 'Data tidak valid']) : null,
+                        'created_at' => now()->subDays(fake()->numberBetween(1, 60)),
+                    ]);
+
+                    // Jika approved, buat stock movement
+                    if ($status === \App\Enums\RequestStatus::Approved && !$request->stock_movement_id) {
+                        $qty = $type === \App\Enums\StockRequestType::Input 
+                            ? $request->quantity 
+                            : ($request->quantity - $currentStock);
+                        
+                        if ($qty != 0) {
+                            $movement = app(\App\Services\StockService::class)->apply(
+                                $product,
+                                $area,
+                                $qty,
+                                \App\Enums\StockMovementType::StokMasuk,
+                                "Pengajuan stok #{$request->id}",
+                                null,
+                                $logistik
+                            );
+                            
+                            $request->update(['stock_movement_id' => $movement->id]);
+                        }
+                    }
+                }
+                
+                $this->command->line("   ✓ {$neededRequests} pengajuan stok ditambahkan");
+            }
+        }
+
+        // Hitung pengajuan SKU & stok
         $skuCount = $logistik ? Product::whereBetween('created_at', [now()->subDays(60)->startOfDay(), now()->endOfDay()])->where('created_by', $logistik->id)->count() : 0;
         $requestCount = StockRequest::whereBetween('created_at', [now()->subDays(60)->startOfDay(), now()->endOfDay()])->count();
         
