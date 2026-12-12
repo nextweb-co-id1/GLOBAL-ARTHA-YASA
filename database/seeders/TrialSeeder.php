@@ -1407,26 +1407,32 @@ class TrialSeeder extends Seeder
     {
         $this->command->info('👥 Seeding akun Sales untuk ASM (halaman Akun Sales ASM)...');
 
-        $asm1 = User::where('username', 'asm1')->first();
-        if (! $asm1) {
-            $this->command->warn('⚠️  User asm1 tidak ditemukan, skip seeding sales accounts');
+        $asm = User::where('username', 'asm')->first();
+        if (! $asm) {
+            $this->command->warn('⚠️  User asm tidak ditemukan, skip seeding sales accounts');
             return;
         }
 
-        // Area ASM1 (dari rotasi atau yang ada)
+        // Area ASM (dari rotasi atau yang ada)
         $areas = Area::whereIn('name', ['Mojokerto Kota', 'Mojokerto Kabupaten', 'Jombang'])->get();
         if ($areas->isEmpty()) {
-            $this->command->warn('⚠️  Area untuk asm1 tidak ditemukan');
+            $this->command->warn('⚠️  Area untuk asm tidak ditemukan');
             return;
         }
 
         $master = User::where('role', User::ROLE_MASTER)->first();
         $faker = Faker::create('id_ID');
 
-        // Hapus sales trial milik asm1 yang ada (dengan marker)
+        // Hapus sales trial milik asm yang ada (berdasarkan username pattern)
         User::where('role', User::ROLE_SALES)
-            ->where('asm_id', $asm1->id)
-            ->where('notes', self::TRIAL_MARKER)
+            ->where('asm_id', $asm->id)
+            ->whereIn('username', [
+                'budi_sales', 'siti_sales', 'ahmad_sales', 'dewi_sales', 'eko_sales',
+                'fitri_sales', 'galih_sales', 'hana_sales', 'indra_sales', 'joko_sales',
+                'kartika_sales', 'lina_sales', 'mega_sales', 'nana_sales', 'oki_sales',
+                'putri_sales', 'qori_sales', 'rudi_sales', 'sarah_sales', 'tono_sales',
+                'umar_sales'
+            ])
             ->delete();
 
         $salesData = [
@@ -1487,20 +1493,19 @@ class TrialSeeder extends Seeder
                 'position' => 'Sales',
                 'role' => User::ROLE_SALES,
                 'area_id' => $area->id,
-                'asm_id' => $asm1->id,
+                'asm_id' => $asm->id,
                 'is_active' => $data['active'],
                 'approval_status' => $data['approval'],
                 'approved_by' => $approvedAt ? $master?->id : null,
                 'approved_at' => $approvedAt,
                 'rejection_note' => $rejectionNote,
-                'created_by' => $asm1->id,
+                'created_by' => $asm->id,
                 'created_at' => now()->subDays(rand(1, 90)),
-                'notes' => self::TRIAL_MARKER,
             ]);
 
             $count++;
         }
 
-        $this->command->info("   ✓ Dibuat {$count} akun Sales untuk asm1");
+        $this->command->info("   ✓ Dibuat {$count} akun Sales untuk asm (Suwanto)");
     }
 }
