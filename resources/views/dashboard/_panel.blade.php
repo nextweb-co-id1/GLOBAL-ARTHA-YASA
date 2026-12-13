@@ -193,9 +193,9 @@
             </div>
         </section>
 
-        {{-- ================= Grafik Omzet (hanya Master: dikirim Master\DashboardController) ================= --}}
+        {{-- ================= Grafik Omzet (hanya Master & ASM: dikirim controller) ================= --}}
         @isset($omzetTrend)
-            @include('master.dashboard._omzet-trend')
+            @include('dashboard._omzet-trend', ['trend' => $omzetTrend])
         @endisset
 
         {{-- ================= Omzet per SKU & Produk Terlaris ================= --}}

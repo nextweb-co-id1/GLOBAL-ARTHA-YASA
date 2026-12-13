@@ -36,6 +36,7 @@ class DashboardController extends Controller
             'hasAreas' => $scope->hasAreas(),
             // Satu area terpilih, atau semua area milik ASM ([] bila belum ada -> semua angka 0).
             'data' => $dashboard->summary($filters['from'], $filters['to'], $filters['area'] !== null ? [$filters['area']] : $scope->areaIds()),
+            'omzetTrend' => $dashboard->omzetTrend($filters['from'], $filters['to'], $filters['area'] !== null ? [$filters['area']] : $scope->areaIds()),
         ]);
     }
 }
