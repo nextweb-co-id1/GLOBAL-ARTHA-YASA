@@ -148,7 +148,7 @@
         </x-page-overlap>
 
         {{-- Filter otomatis --}}
-        <section aria-label="Filter task" class="{{ $card }} mt-6 p-4 sm:p-6">
+        <section aria-label="Filter task" class="{{ $card }} mt-6 overflow-visible p-4 sm:p-6">
             <x-filter-bar :action="route('asm.mapping-tasks.index')" label="Filter task"
                           grid="md:grid-cols-2 lg:grid-cols-5"
                           :active="$hasFilters"
@@ -176,21 +176,15 @@
 
                 <div class="min-w-0">
                     <x-input-label for="filter-sales" value="Sales" />
-                    <x-select-input id="filter-sales" name="sales" class="mt-1.5 block h-11 w-full">
-                        <option value="">Semua</option>
-                        @foreach ($salesOptions as $opt)
-                            <option value="{{ $opt->id }}" @selected($filters['sales'] === (string) $opt->id)>{{ $opt->name }}</option>
-                        @endforeach
-                    </x-select-input>
+                    <x-searchable-select id="filter-sales" name="sales" class="mt-1.5"
+                        :options="$salesOptions->map(fn($s) => ['value' => (string) $s->id, 'label' => $s->name])->prepend(['value' => '', 'label' => 'Semua'])"
+                        :selected="$filters['sales']" />
                 </div>
                 <div class="min-w-0">
                     <x-input-label for="filter-status" value="Status" />
-                    <x-select-input id="filter-status" name="status" class="mt-1.5 block h-11 w-full">
-                        <option value="">Semua</option>
-                        @foreach (DailyTaskStatus::cases() as $st)
-                            <option value="{{ $st->value }}" @selected($filters['status'] === $st->value)>{{ $st->label() }}</option>
-                        @endforeach
-                    </x-select-input>
+                    <x-searchable-select id="filter-status" name="status" class="mt-1.5"
+                        :options="collect(\App\Enums\DailyTaskStatus::cases())->map(fn($st) => ['value' => $st->value, 'label' => $st->label()])->prepend(['value' => '', 'label' => 'Semua'])"
+                        :selected="$filters['status']" />
                 </div>
                 <x-filter-search name="q" :value="$filters['q']" placeholder="Cari outlet..." />
             </x-filter-bar>
