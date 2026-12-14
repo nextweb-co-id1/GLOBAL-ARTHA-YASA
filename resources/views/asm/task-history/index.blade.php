@@ -34,61 +34,62 @@
         <p class="mt-2 text-xs text-blue-100 dark:text-slate-400" data-testid="period-label">Periode: {{ $filters['label'] }}</p>
 
         <x-slot:actions>
-            {{-- Export Button --}}
-            @if ($total > 0)
-                <form method="GET" action="{{ route('asm.task-history.export') }}" class="inline-block">
-                    @foreach (array_merge($periodParams, $listParams) as $name => $value)
+            <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-end">
+                {{-- Export Button --}}
+                @if ($total > 0)
+                    <form method="GET" action="{{ route('asm.task-history.export') }}">
+                        @foreach (array_merge($periodParams, $listParams) as $name => $value)
+                            <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                        @endforeach
+                        <button type="submit" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/20 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-700 sm:w-auto dark:border-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-800">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            <span>Export Excel</span>
+                        </button>
+                    </form>
+                @endif
+                
+                {{-- Filter periode (otomatis). --}}
+                <form method="GET" action="{{ route('asm.task-history.index') }}" role="search" aria-label="Filter periode"
+                      x-data="{
+                          period: @js($filters['period']),
+                          submit() { this.$nextTick(() => this.$root.requestSubmit()); },
+                          changePeriod() {
+                              if (this.period !== 'custom') { this.submit(); return; }
+                              this.$nextTick(() => this.$refs.dari?.focus());
+                          },
+                          changeDate() { if (this.$refs.dari.value && this.$refs.sampai.value) this.submit(); },
+                      }"
+                      class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+                    @foreach ($listParams as $name => $value)
                         <input type="hidden" name="{{ $name }}" value="{{ $value }}">
                     @endforeach
-                    <button type="submit" class="inline-flex h-11 items-center gap-2 rounded-lg border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-900 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-700 dark:border-blue-800 dark:bg-blue-900 dark:text-blue-100 dark:hover:bg-blue-800">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        <span>Export Excel</span>
-                    </button>
+                    <div class="min-w-0 sm:w-56">
+                        <label for="filter-periode" class="{{ $filterLabel }}">Periode</label>
+                        <x-select-input id="filter-periode" name="periode" class="mt-1 block w-full" x-model="period" x-on:change="changePeriod()">
+                            @foreach ($periods as $value => $label)
+                                <option value="{{ $value }}" @selected($filters['period'] === $value)>{{ $label }}</option>
+                            @endforeach
+                        </x-select-input>
+                    </div>
+                    <div x-show="period === 'custom'" @unless ($isCustom) x-cloak @endunless class="flex gap-3 sm:w-auto">
+                        <div class="min-w-0 flex-1 sm:w-40">
+                            <label for="filter-dari" class="{{ $filterLabel }}">Dari</label>
+                            <x-text-input id="filter-dari" name="dari" type="date" class="mt-1 block w-full" x-ref="dari"
+                                          :value="$isCustom ? $filters['dari'] : ''" :max="\App\Models\DailyTask::today()"
+                                          x-bind:disabled="period !== 'custom'" :disabled="! $isCustom" x-on:change="changeDate()" />
+                        </div>
+                        <div class="min-w-0 flex-1 sm:w-40">
+                            <label for="filter-sampai" class="{{ $filterLabel }}">Sampai</label>
+                            <x-text-input id="filter-sampai" name="sampai" type="date" class="mt-1 block w-full" x-ref="sampai"
+                                          :value="$isCustom ? $filters['sampai'] : ''"
+                                          x-bind:disabled="period !== 'custom'" :disabled="! $isCustom" x-on:change="changeDate()" />
+                        </div>
+                    </div>
+                    <noscript><button type="submit" class="h-11 rounded-lg bg-white/10 px-5 text-sm font-semibold text-white backdrop-blur-sm">Terapkan</button></noscript>
                 </form>
-            @endif
-            
-
-            {{-- Filter periode (otomatis). --}}
-            <form method="GET" action="{{ route('asm.task-history.index') }}" role="search" aria-label="Filter periode"
-                  x-data="{
-                      period: @js($filters['period']),
-                      submit() { this.$nextTick(() => this.$root.requestSubmit()); },
-                      changePeriod() {
-                          if (this.period !== 'custom') { this.submit(); return; }
-                          this.$nextTick(() => this.$refs.dari?.focus());
-                      },
-                      changeDate() { if (this.$refs.dari.value && this.$refs.sampai.value) this.submit(); },
-                  }"
-                  class="grid w-full grid-cols-1 gap-3 sm:w-auto">
-                @foreach ($listParams as $name => $value)
-                    <input type="hidden" name="{{ $name }}" value="{{ $value }}">
-                @endforeach
-                <div class="min-w-0 sm:w-56">
-                    <label for="filter-periode" class="{{ $filterLabel }}">Periode</label>
-                    <x-select-input id="filter-periode" name="periode" class="mt-1 block w-full" x-model="period" x-on:change="changePeriod()">
-                        @foreach ($periods as $value => $label)
-                            <option value="{{ $value }}" @selected($filters['period'] === $value)>{{ $label }}</option>
-                        @endforeach
-                    </x-select-input>
-                </div>
-                <div x-show="period === 'custom'" @unless ($isCustom) x-cloak @endunless class="grid grid-cols-2 gap-3 sm:w-56">
-                    <div class="min-w-0">
-                        <label for="filter-dari" class="{{ $filterLabel }}">Dari</label>
-                        <x-text-input id="filter-dari" name="dari" type="date" class="mt-1 block w-full" x-ref="dari"
-                                      :value="$isCustom ? $filters['dari'] : ''" :max="\App\Models\DailyTask::today()"
-                                      x-bind:disabled="period !== 'custom'" :disabled="! $isCustom" x-on:change="changeDate()" />
-                    </div>
-                    <div class="min-w-0">
-                        <label for="filter-sampai" class="{{ $filterLabel }}">Sampai</label>
-                        <x-text-input id="filter-sampai" name="sampai" type="date" class="mt-1 block w-full" x-ref="sampai"
-                                      :value="$isCustom ? $filters['sampai'] : ''"
-                                      x-bind:disabled="period !== 'custom'" :disabled="! $isCustom" x-on:change="changeDate()" />
-                    </div>
-                </div>
-                <noscript><button type="submit" class="h-11 rounded-lg bg-white px-5 text-sm font-semibold text-blue-900">Terapkan</button></noscript>
-            </form>
+            </div>
         </x-slot:actions>
     </x-page-header>
 
