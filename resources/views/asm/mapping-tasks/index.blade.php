@@ -150,19 +150,14 @@
         {{-- Filter otomatis --}}
         <section aria-label="Filter task" class="{{ $card }} mt-6 overflow-visible p-4 sm:p-6">
             <x-filter-bar :action="route('asm.mapping-tasks.index')" label="Filter task"
-                          grid="sm:grid-cols-2 lg:grid-cols-6"
+                          grid="sm:grid-cols-2 md:grid-cols-4"
                           :active="$hasFilters"
                           :clear-url="route('asm.mapping-tasks.index', $dateParam($date))"
                           :summary="'Menampilkan '.$num($filteredCount).' dari '.$num($stats['total']).' task'">
                 {{-- Tanggal: ‹ [tanggal] › + Hari ini --}}
-                <div class="min-w-0 sm:col-span-2">
-                    <div class="flex items-baseline justify-between gap-3">
-                        <x-input-label for="filter-date" value="Tanggal" />
-                        @unless ($dateInfo['isToday'])
-                            <a href="{{ route('asm.mapping-tasks.index', $withFilters(DailyTask::today())) }}" class="{{ $link }} text-sm">Hari ini</a>
-                        @endunless
-                    </div>
-                    <div class="mt-1.5 flex items-center gap-2">
+                <div class="min-w-0">
+                    <x-input-label for="filter-date" value="Tanggal" class="mb-1.5" />
+                    <div class="flex items-center gap-2">
                         <a href="{{ route('asm.mapping-tasks.index', $withFilters($dateInfo['prev'])) }}" class="{{ $navButton }}" aria-label="Hari sebelumnya" title="Hari sebelumnya">
                             <x-icon name="chevron-left" />
                         </a>
@@ -171,7 +166,6 @@
                             <x-icon name="chevron-right" />
                         </a>
                     </div>
-                    <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">{{ $dateInfo['label'] }}{{ $dateInfo['isToday'] ? ' (hari ini)' : '' }}</p>
                 </div>
 
                 <div class="min-w-0">
@@ -188,10 +182,18 @@
                         :selected="$filters['status']" />
                 </div>
                 
-                <div class="min-w-0 sm:col-span-2 lg:col-span-2">
+                <div class="min-w-0">
                     <x-filter-search name="q" :value="$filters['q']" placeholder="Cari outlet..." />
                 </div>
             </x-filter-bar>
+            
+            {{-- Info tambahan di bawah filter --}}
+            <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
+                <p>{{ $dateInfo['label'] }}{{ $dateInfo['isToday'] ? ' (hari ini)' : '' }}</p>
+                @unless ($dateInfo['isToday'])
+                    <a href="{{ route('asm.mapping-tasks.index', $withFilters(DailyTask::today())) }}" class="{{ $link }} text-xs">Lihat hari ini</a>
+                @endunless
+            </div>
         </section>
 
         {{-- Daftar per sales --}}
