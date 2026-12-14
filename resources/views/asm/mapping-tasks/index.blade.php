@@ -150,12 +150,12 @@
         {{-- Filter otomatis --}}
         <section aria-label="Filter task" class="{{ $card }} mt-6 overflow-visible p-4 sm:p-6">
             <x-filter-bar :action="route('asm.mapping-tasks.index')" label="Filter task"
-                          grid="md:grid-cols-2 lg:grid-cols-5"
+                          grid="sm:grid-cols-2 lg:grid-cols-6"
                           :active="$hasFilters"
                           :clear-url="route('asm.mapping-tasks.index', $dateParam($date))"
                           :summary="'Menampilkan '.$num($filteredCount).' dari '.$num($stats['total']).' task'">
                 {{-- Tanggal: ‹ [tanggal] › + Hari ini --}}
-                <div class="min-w-0 md:col-span-2">
+                <div class="min-w-0 sm:col-span-2">
                     <div class="flex items-baseline justify-between gap-3">
                         <x-input-label for="filter-date" value="Tanggal" />
                         @unless ($dateInfo['isToday'])
@@ -180,13 +180,17 @@
                         :options="$salesOptions->map(fn($s) => ['value' => (string) $s->id, 'label' => $s->name])->prepend(['value' => '', 'label' => 'Semua'])"
                         :selected="$filters['sales']" />
                 </div>
+                
                 <div class="min-w-0">
                     <x-input-label for="filter-status" value="Status" />
                     <x-searchable-select id="filter-status" name="status" class="mt-1.5"
                         :options="collect(\App\Enums\DailyTaskStatus::cases())->map(fn($st) => ['value' => $st->value, 'label' => $st->label()])->prepend(['value' => '', 'label' => 'Semua'])"
                         :selected="$filters['status']" />
                 </div>
-                <x-filter-search name="q" :value="$filters['q']" placeholder="Cari outlet..." />
+                
+                <div class="min-w-0 sm:col-span-2 lg:col-span-2">
+                    <x-filter-search name="q" :value="$filters['q']" placeholder="Cari outlet..." />
+                </div>
             </x-filter-bar>
         </section>
 
