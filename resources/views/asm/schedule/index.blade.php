@@ -139,21 +139,15 @@
                     <div class="grid grid-cols-2 gap-3 border-b border-slate-200 p-4 dark:border-slate-800" role="search" aria-label="Filter kunjungan">
                         <div class="min-w-0">
                             <x-input-label for="schedule-sales" value="Sales" />
-                            <x-select-input id="schedule-sales" class="mt-1.5 block h-11 w-full" x-model="filters.sales">
-                                <option value="">Semua</option>
-                                @foreach ($salesOptions as $opt)
-                                    <option value="{{ $opt->id }}" @selected($filters['sales'] === (string) $opt->id)>{{ $opt->name }}</option>
-                                @endforeach
-                            </x-select-input>
+                            <x-searchable-select id="schedule-sales" name="sales" class="mt-1.5" x-model="filters.sales"
+                                :options="$salesOptions->pluck('name', 'id')->prepend('Semua sales', '')->all()"
+                                :selected="$filters['sales']" />
                         </div>
                         <div class="min-w-0">
                             <x-input-label for="schedule-status" value="Status" />
-                            <x-select-input id="schedule-status" class="mt-1.5 block h-11 w-full" x-model="filters.status">
-                                <option value="">Semua</option>
-                                @foreach (DailyTaskStatus::cases() as $st)
-                                    <option value="{{ $st->value }}" @selected($filters['status'] === $st->value)>{{ $st->label() }}</option>
-                                @endforeach
-                            </x-select-input>
+                            <x-searchable-select id="schedule-status" name="status" class="mt-1.5" x-model="filters.status"
+                                :options="collect(\App\Enums\DailyTaskStatus::cases())->pluck('value')->mapWithKeys(fn($v) => [$v => \App\Enums\DailyTaskStatus::from($v)->label()])->prepend('Semua status', '')->all()"
+                                :selected="$filters['status']" />
                         </div>
                         <p class="col-span-2 text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
                             <span x-text="number(tasks.length) + ' kunjungan'"></span><span x-show="unmappedCount > 0" x-text="' · ' + number(unmappedCount) + ' belum ada titik lokasi'"></span><span x-show="filters.sales" x-cloak> · garis menunjukkan urutan kunjungan</span>
