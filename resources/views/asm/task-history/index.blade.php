@@ -346,49 +346,67 @@
                       :summary="'Menampilkan '.$num($paginator->count()).' dari '.$num($total).' item'">
             <div class="min-w-0">
                 <x-input-label for="filter-pelaku" value="Pelaku" />
-                <x-select-input id="filter-pelaku" name="pelaku" class="mt-1.5 block h-11 w-full">
-                    <option value="">Semua</option>
-                    <option value="{{ $asmId }}" @selected($filters['pelaku'] === (string) $asmId)>Saya</option>
-                    @foreach ($salesOptions as $s)
-                        <option value="{{ $s->id }}" @selected($filters['pelaku'] === (string) $s->id)>{{ $s->name }}{{ $s->trashed() ? ' (dihapus)' : '' }}</option>
-                    @endforeach
-                </x-select-input>
+                <x-searchable-select
+                    id="filter-pelaku"
+                    name="pelaku"
+                    :selected="$filters['pelaku']"
+                    :options="collect([['id' => $asmId, 'name' => 'Saya']])
+                        ->concat($salesOptions->map(fn($s) => ['id' => $s->id, 'name' => $s->name . ($s->trashed() ? ' (dihapus)' : '')]))
+                        ->pluck('name', 'id')
+                        ->prepend('Semua', '')
+                        ->all()"
+                    placeholder="Semua"
+                    empty-text="Tidak ada pelaku"
+                    class="mt-1.5"
+                />
             </div>
             <div class="min-w-0">
                 <x-input-label for="filter-area" value="Area" />
-                <x-select-input id="filter-area" name="area" class="mt-1.5 block h-11 w-full">
-                    <option value="">Semua</option>
-                    @foreach ($areaOptions as $a)
-                        <option value="{{ $a->id }}" @selected($filters['area'] === (string) $a->id)>{{ $a->name }}</option>
-                    @endforeach
-                </x-select-input>
+                <x-searchable-select
+                    id="filter-area"
+                    name="area"
+                    :selected="$filters['area']"
+                    :options="$areaOptions->pluck('name', 'id')->prepend('Semua', '')->all()"
+                    placeholder="Semua"
+                    empty-text="Tidak ada area"
+                    class="mt-1.5"
+                />
             </div>
             <div class="min-w-0">
                 <x-input-label for="filter-jenis" value="Jenis" />
-                <x-select-input id="filter-jenis" name="jenis" class="mt-1.5 block h-11 w-full">
-                    <option value="">Semua</option>
-                    @foreach (TaskHistoryService::KINDS as $value => $label)
-                        <option value="{{ $value }}" @selected($filters['jenis'] === $value)>{{ $label }}</option>
-                    @endforeach
-                </x-select-input>
+                <x-searchable-select
+                    id="filter-jenis"
+                    name="jenis"
+                    :selected="$filters['jenis']"
+                    :options="collect(TaskHistoryService::KINDS)->prepend('Semua', '')->all()"
+                    placeholder="Semua"
+                    empty-text="Tidak ada jenis"
+                    class="mt-1.5"
+                />
             </div>
             <div class="min-w-0">
                 <x-input-label for="filter-status" value="Status" />
-                <x-select-input id="filter-status" name="status" class="mt-1.5 block h-11 w-full">
-                    <option value="">Semua</option>
-                    @foreach (DailyTaskStatus::cases() as $st)
-                        <option value="{{ $st->value }}" @selected($filters['status'] === $st->value)>{{ $st->label() }}</option>
-                    @endforeach
-                </x-select-input>
+                <x-searchable-select
+                    id="filter-status"
+                    name="status"
+                    :selected="$filters['status']"
+                    :options="collect(DailyTaskStatus::cases())->mapWithKeys(fn($st) => [$st->value => $st->label()])->prepend('Semua', '')->all()"
+                    placeholder="Semua"
+                    empty-text="Tidak ada status"
+                    class="mt-1.5"
+                />
             </div>
             <div class="min-w-0">
                 <x-input-label for="filter-hasil" value="Hasil kunjungan" />
-                <x-select-input id="filter-hasil" name="hasil" class="mt-1.5 block h-11 w-full">
-                    <option value="">Semua</option>
-                    @foreach (VisitResult::cases() as $r)
-                        <option value="{{ $r->value }}" @selected($filters['hasil'] === $r->value)>{{ $r->label() }}</option>
-                    @endforeach
-                </x-select-input>
+                <x-searchable-select
+                    id="filter-hasil"
+                    name="hasil"
+                    :selected="$filters['hasil']"
+                    :options="collect(VisitResult::cases())->mapWithKeys(fn($r) => [$r->value => $r->label()])->prepend('Semua', '')->all()"
+                    placeholder="Semua"
+                    empty-text="Tidak ada hasil"
+                    class="mt-1.5"
+                />
             </div>
             <x-filter-search name="q" :value="$filters['q']" placeholder="Cari outlet..." />
         </x-filter-bar>
