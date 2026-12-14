@@ -171,14 +171,14 @@
                 <div class="min-w-0">
                     <x-input-label for="filter-sales" value="Sales" />
                     <x-searchable-select id="filter-sales" name="sales" class="mt-1.5"
-                        :options="$salesOptions->map(fn($s) => ['value' => (string) $s->id, 'label' => $s->name])->prepend(['value' => '', 'label' => 'Semua'])"
+                        :options="$salesOptions->pluck('name', 'id')->prepend('Semua sales', '')->all()"
                         :selected="$filters['sales']" />
                 </div>
                 
                 <div class="min-w-0">
                     <x-input-label for="filter-status" value="Status" />
                     <x-searchable-select id="filter-status" name="status" class="mt-1.5"
-                        :options="collect(\App\Enums\DailyTaskStatus::cases())->map(fn($st) => ['value' => $st->value, 'label' => $st->label()])->prepend(['value' => '', 'label' => 'Semua'])"
+                        :options="collect(\App\Enums\DailyTaskStatus::cases())->pluck('value')->mapWithKeys(fn($v) => [$v => \App\Enums\DailyTaskStatus::from($v)->label()])->prepend('Semua status', '')->all()"
                         :selected="$filters['status']" />
                 </div>
                 
