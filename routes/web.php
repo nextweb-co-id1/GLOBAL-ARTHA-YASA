@@ -306,6 +306,7 @@ Route::prefix('asm')
 
         // Riwayat Tugas (read-only): task & kunjungan ASM sendiri + sales miliknya (TaskHistoryService).
         Route::get('/task-history', [AsmTaskHistoryController::class, 'index'])->name('task-history.index');
+        Route::get('/task-history/export', [AsmTaskHistoryController::class, 'export'])->name('task-history.export');
 
         // Tagging Map: peta outlet area ASM; titik baru diajukan lewat Approval master (bukan diubah langsung).
         Route::get('/tagging-map', [AsmTaggingMapController::class, 'index'])->name('tagging-map.index');

@@ -364,6 +364,14 @@ class TaskHistoryService
         });
     }
 
+    /**
+     * Public method for export (same as hydrate but accessible from controller)
+     */
+    public function hydrateForExport(Collection $pageRows): Collection
+    {
+        return $this->hydrate($pageRows);
+    }
+
     // ------------------------------------------------------------------
 
     /** "Hari ini", "Kemarin", atau "Senin, 23 Nov 2026". */

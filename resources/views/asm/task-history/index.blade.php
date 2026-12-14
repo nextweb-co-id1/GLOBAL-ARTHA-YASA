@@ -34,6 +34,22 @@
         <p class="mt-2 text-xs text-blue-100 dark:text-slate-400" data-testid="period-label">Periode: {{ $filters['label'] }}</p>
 
         <x-slot:actions>
+            {{-- Export Button --}}
+            @if ($total > 0)
+                <form method="GET" action="{{ route('asm.task-history.export') }}" class="inline-block">
+                    @foreach (array_merge($periodParams, $listParams) as $name => $value)
+                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                    @endforeach
+                    <button type="submit" class="inline-flex h-11 items-center gap-2 rounded-lg border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-900 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-700 dark:border-blue-800 dark:bg-blue-900 dark:text-blue-100 dark:hover:bg-blue-800">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <span>Export Excel</span>
+                    </button>
+                </form>
+            @endif
+            
+
             {{-- Filter periode (otomatis). --}}
             <form method="GET" action="{{ route('asm.task-history.index') }}" role="search" aria-label="Filter periode"
                   x-data="{
@@ -85,27 +101,100 @@
         @endunless
 
         <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div class="{{ $card }} p-5">
+            {{-- Card 1: Total Task - klik untuk reset jenis filter --}}
+            <a href="{{ route('asm.task-history.index', array_merge($periodParams, $listParams, ['jenis' => ''])) }}" 
+               class="{{ $card }} block p-5 transition-colors hover:border-blue-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:hover:border-blue-700 dark:focus-visible:ring-blue-500"
+               aria-label="Lihat semua task dan kunjungan">
                 <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Total task</p>
                 <p class="mt-1 text-3xl font-bold tabular-nums text-blue-700 dark:text-blue-400">{{ $num($stats['tasks']) }}</p>
-                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $stats['percent'] }}% selesai</p>
-            </div>
-            <div class="{{ $card }} p-5">
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $stats['percent'] }}% selesai · <span class="font-semibold text-blue-600 dark:text-blue-400">Klik untuk lihat semua</span></p>
+            </a>
+            
+            {{-- Card 2: Terlewat - klik untuk filter status=terlewat --}}
+            <a href="{{ route('asm.task-history.index', array_merge($periodParams, $listParams, ['status' => 'terlewat'])) }}"
+               class="{{ $card }} block p-5 transition-colors hover:border-red-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 dark:hover:border-red-700 dark:focus-visible:ring-red-500"
+               aria-label="Lihat task yang terlewat">
                 <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Terlewat</p>
                 <p class="mt-1 text-3xl font-bold tabular-nums text-red-700 dark:text-red-400">{{ $num($stats['missed']) }}</p>
-                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Task tidak dikunjungi</p>
-            </div>
-            <div class="{{ $card }} p-5">
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Task tidak dikunjungi · <span class="font-semibold text-red-600 dark:text-red-400">Klik untuk filter</span></p>
+            </a>
+            
+            {{-- Card 3: Kunjungan di luar jadwal - klik untuk filter jenis=luar_jadwal --}}
+            <a href="{{ route('asm.task-history.index', array_merge($periodParams, $listParams, ['jenis' => 'luar_jadwal'])) }}"
+               class="{{ $card }} block p-5 transition-colors hover:border-blue-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:hover:border-blue-700 dark:focus-visible:ring-blue-500"
+               aria-label="Lihat kunjungan di luar jadwal">
                 <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Kunjungan di luar jadwal</p>
                 <p class="mt-1 text-3xl font-bold tabular-nums text-blue-700 dark:text-blue-400">{{ $num($stats['unplanned']) }}</p>
-                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Tanpa task</p>
-            </div>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Tanpa task · <span class="font-semibold text-blue-600 dark:text-blue-400">Klik untuk filter</span></p>
+            </a>
+            
+            {{-- Card 4: Avg Duration - no filter (info only) --}}
             <div class="{{ $card }} p-5">
                 <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Rata-rata durasi kunjungan</p>
                 <p class="mt-1 text-3xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{{ $avg !== null ? Visit::formatMinutes($avg) : '-' }}</p>
                 <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Dari {{ $num($stats['visits_with_duration']) }} kunjungan selesai</p>
             </div>
         </div>
+
+        {{-- Chart: Task Completion per Date --}}
+        @if (!empty($chartData['dates']) && count($chartData['dates']) > 0)
+            <section aria-label="Grafik penyelesaian task per tanggal" class="{{ $card }} p-5">
+                <h3 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Penyelesaian Task per Tanggal</h3>
+                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Jumlah task vs task selesai dalam periode terpilih</p>
+                
+                <div class="mt-5 overflow-x-auto">
+                    <div class="flex min-w-max items-end justify-start gap-2 pb-1" style="height: 160px;">
+                        @php
+                            $maxValue = max(array_merge($chartData['tasks'], $chartData['done']));
+                            $maxHeight = 140; // px
+                        @endphp
+                        @foreach ($chartData['dates'] as $index => $dateLabel)
+                            @php
+                                $taskCount = $chartData['tasks'][$index] ?? 0;
+                                $doneCount = $chartData['done'][$index] ?? 0;
+                                $taskHeight = $maxValue > 0 ? ($taskCount / $maxValue) * $maxHeight : 0;
+                                $doneHeight = $maxValue > 0 ? ($doneCount / $maxValue) * $maxHeight : 0;
+                            @endphp
+                            <div class="group flex flex-col items-center gap-1" style="min-width: 48px;">
+                                {{-- Bars container --}}
+                                <div class="relative flex w-full items-end justify-center gap-1" style="height: {{ $maxHeight }}px;">
+                                    {{-- Task bar (background, lighter) --}}
+                                    <div class="w-5 rounded-t bg-slate-300 transition-all dark:bg-slate-700" 
+                                         style="height: {{ $taskHeight }}px;"
+                                         title="{{ $num($taskCount) }} task"></div>
+                                    {{-- Done bar (foreground, darker) --}}
+                                    <div class="w-5 rounded-t bg-blue-600 transition-all dark:bg-blue-500" 
+                                         style="height: {{ $doneHeight }}px;"
+                                         title="{{ $num($doneCount) }} selesai"></div>
+                                </div>
+                                
+                                {{-- Date label --}}
+                                <p class="text-xs text-slate-600 dark:text-slate-400">{{ $dateLabel }}</p>
+                                
+                                {{-- Tooltip on hover --}}
+                                <div class="pointer-events-none absolute -mt-20 hidden rounded bg-slate-900 px-2 py-1 text-xs text-white shadow-lg group-hover:block dark:bg-slate-100 dark:text-slate-900">
+                                    <p class="whitespace-nowrap font-semibold">{{ $dateLabel }}</p>
+                                    <p class="whitespace-nowrap">Task: {{ $num($taskCount) }}</p>
+                                    <p class="whitespace-nowrap">Selesai: {{ $num($doneCount) }}</p>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+                
+                {{-- Legend --}}
+                <div class="mt-4 flex flex-wrap items-center gap-4 text-xs">
+                    <div class="flex items-center gap-1.5">
+                        <div class="h-3 w-3 rounded bg-slate-300 dark:bg-slate-700"></div>
+                        <span class="text-slate-600 dark:text-slate-400">Total Task</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <div class="h-3 w-3 rounded bg-blue-600 dark:bg-blue-500"></div>
+                        <span class="text-slate-600 dark:text-slate-400">Task Selesai</span>
+                    </div>
+                </div>
+            </section>
+        @endif
     </x-page-overlap>
 
     {{-- Kartu utama --}}
