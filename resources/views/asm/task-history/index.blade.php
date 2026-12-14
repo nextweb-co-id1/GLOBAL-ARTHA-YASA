@@ -460,7 +460,7 @@
 
             @if ($paginator->hasPages())
                 <div class="-mx-4 mt-6 border-t border-slate-200 px-4 pt-4 sm:-mx-6 sm:px-6 dark:border-slate-800">
-                    {{ $paginator->onEachSide(1)->links('pagination.master') }}
+                    {{ $paginator->onEachSide(1)->links('vendor.pagination.app', ['itemLabel' => 'item']) }}
                 </div>
             @endif
         @endif
