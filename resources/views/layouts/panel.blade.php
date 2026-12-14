@@ -309,23 +309,6 @@
                     </ol>
                 </nav>
 
-                {{-- Tanggal + jam berjalan + zona waktu (WIB) untuk semua role. Jam mengikuti waktu server
-                     (selisih dengan jam perangkat dikoreksi), jadi tetap benar walau jam HP salah.
-                     Mobile: jam + zona saja; sm ke atas: tanggal juga. --}}
-                <p class="shrink-0 text-right text-xs leading-tight text-slate-500 sm:text-sm dark:text-slate-400" data-testid="panel-clock"
-                   x-data="{
-                       offset: {{ now()->getTimestampMs() }} - Date.now(),
-                       time: '',
-                       tick() {
-                           this.time = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
-                               .format(new Date(Date.now() + this.offset)).replaceAll(':', '.');
-                       },
-                   }"
-                   x-init="tick(); setInterval(() => tick(), 1000)">
-                    <span class="hidden sm:inline">{{ $today }} · </span>
-                    <span class="font-semibold tabular-nums text-slate-900 dark:text-slate-100" x-text="time">{{ now('Asia/Jakarta')->format('H.i.s') }}</span>
-                    <span class="font-semibold text-slate-700 dark:text-slate-300" title="Waktu Indonesia Barat (Asia/Jakarta, UTC+7)">WIB</span>
-                </p>
                 <x-theme-toggle class="shrink-0" />
             </header>
 

@@ -120,9 +120,6 @@ class MasterDashboardTest extends TestCase
         preg_match('~<header.*?</header>~s', $response->getContent(), $header);
         $this->assertStringNotContainsString('@master', $header[0] ?? '');
 
-
-        $response->assertSee(CarbonImmutable::now(self::TZ)->locale('id')->isoFormat('dddd, D MMMM YYYY'));
-
         // Isi baru.
         $response->assertSeeInOrder([
             'RINGKASAN', 'Dashboard', 'Pantau kinerja seluruh area.', 'Periode: 1–14 Nov 2026 · Semua area',
