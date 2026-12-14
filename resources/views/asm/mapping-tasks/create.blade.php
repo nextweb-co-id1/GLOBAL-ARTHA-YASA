@@ -41,7 +41,7 @@
             </div>
             <form method="GET" action="{{ route('asm.mapping-tasks.create') }}"
                   x-data="{ submitting: false }"
-                  x-on:change="if (! submitting && $event.target.matches('select, input[type=date]') && $event.target.value) { submitting = true; $el.requestSubmit(); }"
+                  x-on:change="if (! submitting && ($event.target.matches('input[type=date]') || $event.target.hasAttribute('data-searchable-select')) && $event.target.value) { submitting = true; $el.requestSubmit(); }"
                   x-on:pageshow.window="submitting = false"
                   class="grid grid-cols-1 gap-5 p-5 sm:p-6 md:grid-cols-2">
                 <div class="min-w-0">
@@ -52,12 +52,9 @@
                 </div>
                 <div class="min-w-0">
                     <x-input-label for="pick-sales" value="Sales" />
-                    <x-select-input id="pick-sales" name="sales_id" class="mt-1.5 block w-full" required>
-                        <option value="">Pilih sales</option>
-                        @foreach ($salesOptions as $s)
-                            <option value="{{ $s->id }}" @selected($selected?->id === $s->id)>{{ $s->name }} ({{ $s->username }})</option>
-                        @endforeach
-                    </x-select-input>
+                    <x-searchable-select id="pick-sales" name="sales_id" class="mt-1.5" required
+                        :options="$salesOptions->pluck('name', 'id')->prepend('Pilih sales', '')->all()"
+                        :selected="(string) ($selected?->id ?? '')" />
                     @if ($selected && $area && ! $areaError)
                         <p class="{{ $hint }}">Area pada tanggal itu: <span class="font-semibold text-slate-700 dark:text-slate-300">{{ $area->name }}</span></p>
                     @endif
