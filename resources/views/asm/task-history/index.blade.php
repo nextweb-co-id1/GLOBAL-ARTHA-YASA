@@ -138,62 +138,163 @@
 
         {{-- Chart: Task Completion per Date --}}
         @if (!empty($chartData['dates']) && count($chartData['dates']) > 0)
-            <section aria-label="Grafik penyelesaian task per tanggal" class="{{ $card }} p-5">
-                <h3 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Penyelesaian Task per Tanggal</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Jumlah task vs task selesai dalam periode terpilih</p>
+            @php
+                $rows = collect($chartData['dates'])->map(function ($date, $i) use ($chartData, $num) {
+                    return [
+                        'label' => $date,
+                        'tasks' => $chartData['tasks'][$i] ?? 0,
+                        'done' => $chartData['done'][$i] ?? 0,
+                    ];
+                })->all();
+                $count = count($rows);
+                $maxTasks = max($chartData['tasks']);
+                $totalTasks = array_sum($chartData['tasks']);
+                $totalDone = array_sum($chartData['done']);
+                $completionRate = $totalTasks > 0 ? round(($totalDone / $totalTasks) * 100) : 0;
                 
-                <div class="mt-5 overflow-x-auto">
-                    <div class="flex min-w-max items-end justify-start gap-2 pb-1" style="height: 160px;">
-                        @php
-                            $maxValue = max(array_merge($chartData['tasks'], $chartData['done']));
-                            $maxHeight = 140; // px
-                        @endphp
-                        @foreach ($chartData['dates'] as $index => $dateLabel)
-                            @php
-                                $taskCount = $chartData['tasks'][$index] ?? 0;
-                                $doneCount = $chartData['done'][$index] ?? 0;
-                                $taskHeight = $maxValue > 0 ? ($taskCount / $maxValue) * $maxHeight : 0;
-                                $doneHeight = $maxValue > 0 ? ($doneCount / $maxValue) * $maxHeight : 0;
-                            @endphp
-                            <div class="group flex flex-col items-center gap-1" style="min-width: 48px;">
-                                {{-- Bars container --}}
-                                <div class="relative flex w-full items-end justify-center gap-1" style="height: {{ $maxHeight }}px;">
-                                    {{-- Task bar (background, lighter) --}}
-                                    <div class="w-5 rounded-t bg-slate-300 transition-all dark:bg-slate-700" 
-                                         style="height: {{ $taskHeight }}px;"
-                                         title="{{ $num($taskCount) }} task"></div>
-                                    {{-- Done bar (foreground, darker) --}}
-                                    <div class="w-5 rounded-t bg-blue-600 transition-all dark:bg-blue-500" 
-                                         style="height: {{ $doneHeight }}px;"
-                                         title="{{ $num($doneCount) }} selesai"></div>
-                                </div>
-                                
-                                {{-- Date label --}}
-                                <p class="text-xs text-slate-600 dark:text-slate-400">{{ $dateLabel }}</p>
-                                
-                                {{-- Tooltip on hover --}}
-                                <div class="pointer-events-none absolute -mt-20 hidden rounded bg-slate-900 px-2 py-1 text-xs text-white shadow-lg group-hover:block dark:bg-slate-100 dark:text-slate-900">
-                                    <p class="whitespace-nowrap font-semibold">{{ $dateLabel }}</p>
-                                    <p class="whitespace-nowrap">Task: {{ $num($taskCount) }}</p>
-                                    <p class="whitespace-nowrap">Selesai: {{ $num($doneCount) }}</p>
-                                </div>
-                            </div>
-                        @endforeach
+                $labelEvery = max(1, (int) ceil($count / 8));
+                $showLabel = fn (int $i) => $i === 0 || $i === $count - 1 || ($i % $labelEvery === 0 && $count - 1 - $i >= $labelEvery / 2);
+            @endphp
+            
+            <div data-testid="task-completion-chart" class="{{ $card }} p-5">
+                <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                        <h3 class="text-base font-semibold text-slate-900 dark:text-slate-100">Penyelesaian Task per Tanggal</h3>
+                        <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Jumlah task vs task selesai</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Tingkat Penyelesaian</p>
+                        <p class="mt-0.5 text-2xl font-bold tabular-nums text-blue-700 dark:text-blue-400">{{ $completionRate }}%</p>
                     </div>
                 </div>
-                
+
+                <div class="flex gap-2" x-data="{ active: null }" @mouseleave="active = null">
+                    {{-- Y-axis labels --}}
+                    <div class="flex h-48 w-10 shrink-0 flex-col justify-between text-right text-[11px] tabular-nums text-slate-500 dark:text-slate-400" aria-hidden="true">
+                        <span class="-mt-1.5">{{ $num($maxTasks) }}</span>
+                        <span>{{ $num(intdiv($maxTasks, 2)) }}</span>
+                        <span class="-mb-1.5">0</span>
+                    </div>
+
+                    {{-- Chart area --}}
+                    <div class="min-w-0 flex-1">
+                        <div class="relative h-48">
+                            {{-- Grid lines --}}
+                            <div class="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
+                                <div class="border-t border-dashed border-slate-200 dark:border-slate-800"></div>
+                                <div class="border-t border-dashed border-slate-200 dark:border-slate-800"></div>
+                                <div class="border-t border-slate-300 dark:border-slate-700"></div>
+                            </div>
+
+                            {{-- Bars --}}
+                            <ol class="relative flex h-full items-end gap-1" role="list" aria-label="Task completion per tanggal">
+                                @foreach ($rows as $i => $row)
+                                    @php
+                                        $taskPercent = $maxTasks > 0 ? ($row['tasks'] / $maxTasks) * 100 : 0;
+                                        $donePercent = $maxTasks > 0 ? ($row['done'] / $maxTasks) * 100 : 0;
+                                        $align = match (true) {
+                                            $i < $count * 0.2 => 'left-0',
+                                            $i >= $count * 0.8 => 'right-0',
+                                            default => 'left-1/2 -translate-x-1/2',
+                                        };
+                                    @endphp
+                                    <li class="relative flex h-full min-w-0 flex-1 cursor-default items-end gap-0.5 focus:outline-none"
+                                        tabindex="0" aria-label="{{ $row['label'] }}: {{ $num($row['done']) }}/{{ $num($row['tasks']) }} selesai"
+                                        @mouseenter="active = {{ $i }}" @focus="active = {{ $i }}" @blur="active = null">
+                                        {{-- Total task bar (background) --}}
+                                        <div class="w-1/2 rounded-t bg-slate-300 transition-opacity dark:bg-slate-700"
+                                             :class="active !== null && active !== {{ $i }} ? 'opacity-40' : ''"
+                                             style="height: {{ $row['tasks'] > 0 ? 'max(2px, '.$taskPercent.'%)' : '0' }}"></div>
+                                        {{-- Done task bar (foreground) --}}
+                                        <div class="w-1/2 rounded-t bg-blue-600 transition-opacity dark:bg-blue-500"
+                                             :class="active !== null && active !== {{ $i }} ? 'opacity-40' : ''"
+                                             style="height: {{ $row['done'] > 0 ? 'max(2px, '.$donePercent.'%)' : '0' }}"></div>
+                                        
+                                        {{-- Tooltip --}}
+                                        <div x-show="active === {{ $i }}" x-cloak
+                                             class="pointer-events-none absolute bottom-full z-10 mb-2 w-max max-w-[12rem] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-800 {{ $align }}">
+                                            <p class="text-slate-500 dark:text-slate-400">{{ $row['label'] }}</p>
+                                            <div class="mt-1 space-y-0.5">
+                                                <p class="flex items-center justify-between gap-2">
+                                                    <span class="flex items-center gap-1">
+                                                        <span class="h-2 w-2 rounded-sm bg-slate-300 dark:bg-slate-700"></span>
+                                                        <span>Total</span>
+                                                    </span>
+                                                    <span class="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{{ $num($row['tasks']) }}</span>
+                                                </p>
+                                                <p class="flex items-center justify-between gap-2">
+                                                    <span class="flex items-center gap-1">
+                                                        <span class="h-2 w-2 rounded-sm bg-blue-600 dark:bg-blue-500"></span>
+                                                        <span>Selesai</span>
+                                                    </span>
+                                                    <span class="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{{ $num($row['done']) }}</span>
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </li>
+                                @endforeach
+                            </ol>
+                        </div>
+
+                        {{-- X-axis labels --}}
+                        <div class="mt-2 flex gap-1 text-[11px] text-slate-500 dark:text-slate-400" aria-hidden="true">
+                            @foreach ($rows as $i => $row)
+                                <span class="relative min-w-0 flex-1">
+                                    @if ($showLabel($i))
+                                        <span @class([
+                                            'absolute top-0 whitespace-nowrap',
+                                            'left-0' => $i === 0,
+                                            'right-0' => $i === $count - 1 && $i !== 0,
+                                            'left-1/2 -translate-x-1/2' => $i !== 0 && $i !== $count - 1,
+                                        ])>{{ $row['label'] }}</span>
+                                    @endif
+                                </span>
+                            @endforeach
+                        </div>
+                        <div class="h-4"></div>
+                    </div>
+                </div>
+
                 {{-- Legend --}}
-                <div class="mt-4 flex flex-wrap items-center gap-4 text-xs">
+                <div class="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
                     <div class="flex items-center gap-1.5">
                         <div class="h-3 w-3 rounded bg-slate-300 dark:bg-slate-700"></div>
-                        <span class="text-slate-600 dark:text-slate-400">Total Task</span>
+                        <span>Total Task</span>
                     </div>
                     <div class="flex items-center gap-1.5">
                         <div class="h-3 w-3 rounded bg-blue-600 dark:bg-blue-500"></div>
-                        <span class="text-slate-600 dark:text-slate-400">Task Selesai</span>
+                        <span>Selesai</span>
                     </div>
                 </div>
-            </section>
+
+                {{-- Data table (accessible) --}}
+                <details class="mt-4 text-sm">
+                    <summary class="cursor-pointer select-none font-medium text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 dark:text-blue-400 dark:focus-visible:ring-blue-500">Lihat sebagai tabel</summary>
+                    <div class="mt-3 max-h-72 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                        <table class="w-full text-sm">
+                            <thead class="sticky top-0 bg-slate-50 dark:bg-slate-800">
+                                <tr>
+                                    <th scope="col" class="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400">Tanggal</th>
+                                    <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-slate-500 dark:text-slate-400">Total Task</th>
+                                    <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-slate-500 dark:text-slate-400">Selesai</th>
+                                    <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-slate-500 dark:text-slate-400">%</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                @foreach ($rows as $row)
+                                    @php $percent = $row['tasks'] > 0 ? round(($row['done'] / $row['tasks']) * 100) : 0; @endphp
+                                    <tr>
+                                        <td class="px-3 py-2 text-slate-700 dark:text-slate-300">{{ $row['label'] }}</td>
+                                        <td class="px-3 py-2 text-right tabular-nums text-slate-900 dark:text-slate-100">{{ $num($row['tasks']) }}</td>
+                                        <td class="px-3 py-2 text-right tabular-nums text-slate-900 dark:text-slate-100">{{ $num($row['done']) }}</td>
+                                        <td class="px-3 py-2 text-right tabular-nums font-medium text-blue-700 dark:text-blue-400">{{ $percent }}%</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            </div>
         @endif
     </x-page-overlap>
 
