@@ -34,7 +34,7 @@
         <p class="mt-2 text-xs text-blue-100 dark:text-slate-400" data-testid="period-label">Periode: {{ $filters['label'] }}</p>
 
         <x-slot:actions>
-            <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-end">
+            <div class="relative z-40 flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-end">
                 {{-- Export Button --}}
                 @if ($total > 0)
                     <form method="GET" action="{{ route('asm.task-history.export') }}">
@@ -65,7 +65,7 @@
                     @foreach ($listParams as $name => $value)
                         <input type="hidden" name="{{ $name }}" value="{{ $value }}">
                     @endforeach
-                    <div class="min-w-0 sm:w-56">
+                    <div class="relative z-50 min-w-0 sm:w-56">
                         <label for="filter-periode" class="{{ $filterLabel }}">Periode</label>
                         <x-select-input id="filter-periode" name="periode" class="mt-1 block w-full" x-model="period" x-on:change="changePeriod()">
                             @foreach ($periods as $value => $label)
