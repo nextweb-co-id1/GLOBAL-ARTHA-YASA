@@ -104,7 +104,7 @@ class MasterDashboardTest extends TestCase
             'Dashboard', 'Approval', 'Pengguna &amp; Wilayah', 'Pengguna', 'Absensi Pengguna', 'Area', 'Outlet', 'Tagging Map',
             'Penugasan', 'Rotasi Area ASM', 'Daily Task per Area', 'Produk', 'Laporan Logistik', 'Komunikasi', 'Message Box', 'Akun', 'Profil Saya',
             'aria-label="Keluar"', "\$dispatch('open-logout-modal'", 'Keluar',
-            'Dashboard', 'x-data="themeToggle"', 'href="'.route('master.profile.edit').'"', 'aria-label="Profil saya"',
+            'Dashboard', 'x-data="themeToggle"',
         ], false);
 
         foreach (['Dashboard', 'Approval', 'Pengguna', 'Absensi Pengguna', 'Area', 'Outlet', 'Tagging Map', 'Rotasi Area ASM', 'Daily Task per Area', 'Produk', 'Laporan Logistik', 'Message Box', 'Profil Saya', 'Keluar'] as $label) {
@@ -120,9 +120,7 @@ class MasterDashboardTest extends TestCase
         preg_match('~<header.*?</header>~s', $response->getContent(), $header);
         $this->assertStringNotContainsString('@master', $header[0] ?? '');
 
-        preg_match('/<a[^>]*aria-label="Profil saya"[^>]*>/s', $response->getContent(), $profileLink);
-        $this->assertNotEmpty($profileLink);
-        $this->assertStringNotContainsString('aria-current', $profileLink[0]);
+
         $response->assertSee(CarbonImmutable::now(self::TZ)->locale('id')->isoFormat('dddd, D MMMM YYYY'));
 
         // Isi baru.

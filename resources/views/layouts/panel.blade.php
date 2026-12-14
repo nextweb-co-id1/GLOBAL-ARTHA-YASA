@@ -327,23 +327,6 @@
                     <span class="font-semibold text-slate-700 dark:text-slate-300" title="Waktu Indonesia Barat (Asia/Jakarta, UTC+7)">WIB</span>
                 </p>
                 <x-theme-toggle class="shrink-0" />
-
-                {{-- Profil: 44px di mobile, 40px di desktop (sama dengan tombol tema) --}}
-                @php $onProfile = request()->routeIs($panel['profileActive']); @endphp
-                <a href="{{ route($panel['profileRoute']) }}"
-                   aria-label="Profil saya" title="Profil saya"
-                   @if ($onProfile) aria-current="page" @endif
-                   @class([
-                       'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-white shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 lg:h-10 lg:w-10 dark:bg-slate-900 dark:shadow-none dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900',
-                       'border-blue-800 text-blue-800 dark:border-blue-400 dark:text-blue-400' => $onProfile,
-                       'border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white' => ! $onProfile,
-                   ])>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
-                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="h-5 w-5">
-                        <circle cx="12" cy="8" r="4" />
-                        <path d="M4 20c0-3.6 3.6-6 8-6s8 2.4 8 6" />
-                    </svg>
-                </a>
             </header>
 
             {{-- Padding bawah:

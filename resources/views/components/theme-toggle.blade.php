@@ -1,11 +1,10 @@
 {{--
-    Tombol ikon pengganti tema (terang <-> gelap).
-    - Mode terang: ikon bulan (klik = pindah ke gelap).
-    - Mode gelap: ikon matahari (klik = pindah ke terang).
-    Ikon yang tampil diatur lewat class dark: (mengikuti class "dark" di <html>), jadi sudah
-    benar sejak awal halaman dimuat. Label aksesibilitas diatur oleh komponen Alpine
+    Toggle switch untuk tema (terang <-> gelap).
+    - Kiri (matahari): mode terang
+    - Kanan (bulan): mode gelap
+    Toggle slider bergeser ke posisi yang aktif. Label aksesibilitas diatur oleh komponen Alpine
     `themeToggle` (resources/js/theme.js).
-    Atribut tambahan (mis. class) dipasang ke pembungkus, ukuran tombol tetap 40x40px.
+    Atribut tambahan (mis. class) dipasang ke pembungkus.
 --}}
 <div {{ $attributes }}>
     <button type="button"
@@ -15,20 +14,26 @@
             x-bind:title="label"
             aria-label="Ganti tema tampilan"
             title="Ganti tema tampilan"
-            class="relative inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:shadow-none dark:hover:bg-slate-800 dark:hover:text-white dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900">
-        {{-- Bulan: tampil di mode terang --}}
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+            class="relative inline-flex h-10 w-[4.5rem] shrink-0 items-center rounded-full border border-slate-200 bg-slate-100 px-1 shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 dark:border-slate-700 dark:bg-slate-800 dark:shadow-none dark:focus-visible:ring-blue-500 dark:focus-visible:ring-offset-slate-900">
+        {{-- Icon Matahari (kiri) --}}
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
-             class="absolute h-5 w-5 rotate-0 scale-100 opacity-100 transition-all duration-200 ease-out motion-reduce:transition-none dark:-rotate-90 dark:scale-75 dark:opacity-0">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-        </svg>
-
-        {{-- Matahari: tampil di mode gelap --}}
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
-             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
-             class="absolute h-5 w-5 rotate-90 scale-75 opacity-0 transition-all duration-200 ease-out motion-reduce:transition-none dark:rotate-0 dark:scale-100 dark:opacity-100">
+             class="relative z-10 h-4 w-4 transition-colors dark:text-slate-500"
+             :class="document.documentElement.classList.contains('dark') ? 'text-slate-500' : 'text-amber-600'">
             <circle cx="12" cy="12" r="4" />
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+        </svg>
+
+        {{-- Toggle Slider --}}
+        <span class="absolute left-0.5 top-0.5 h-9 w-9 rounded-full bg-white shadow-md transition-transform duration-200 ease-out motion-reduce:transition-none dark:translate-x-9 dark:bg-slate-900"
+              aria-hidden="true"></span>
+
+        {{-- Icon Bulan (kanan) --}}
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+             class="relative z-10 ml-auto h-4 w-4 transition-colors dark:text-slate-300"
+             :class="document.documentElement.classList.contains('dark') ? 'text-slate-300' : 'text-slate-400'">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
         </svg>
     </button>
 </div>
